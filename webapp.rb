@@ -250,7 +250,7 @@ class CGI
 end
 
 MIME_TYPES = {}
-open("/etc/mime.types", "r") { |f| f.each_line {|l|
+open("mime.types", "r") { |f| f.each_line {|l|
     l = l.strip.gsub(/#.*/, "").split
     next unless l.size > 1
     l[1..-1].each { |ext|
