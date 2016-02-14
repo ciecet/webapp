@@ -5,9 +5,22 @@ USAGE
 
 REQUIRED COMPONENTS
 
-    (WebApp framework doesn't need any outer components.
-    However, you'll need followings to run mediabrowser)
+    Minimum WebApp framework doesn't need any outer components.
+    However, you'll need followings to use core components.
 
-    gem: ruby-openid
-    package: mpg123, lame, convert
+    * gem install signet
+        - oauth2 library for google-api-client
+        - used by session.rb
 
+    * apt-get install mpg123 lame
+        - for mp3 concatination
+        - used by mediabrowser.rb
+
+    * apt-get install convert
+        - for thumbnail image generation
+        - used by mediabrowser.rb
+
+Client id
+    36638688001-8ak3mk5it4rlhehra8mhnpfh68rdtku9.apps.googleusercontent.com
+Client Code
+    REMOVED-GOOGLE-CLIENT-SECRET

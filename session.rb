@@ -1,11 +1,12 @@
-require 'openid'
-require 'openid/extensions/ax'
-require 'openid/store/filesystem'
-require 'digest/sha1'
+#require 'openid'
+#require 'openid/extensions/ax'
+#require 'openid/store/filesystem'
+#require 'digest/sha1'
+require 'signet/oauth_2/client'
 
 class Session
 
-    DEFAULT_TIMEOUT = 30*24*60*60
+    DEFAULT_TIMEOUT = 7*24*60*60
     DBFILE="/tmp/session.cache"
 
     @@sessions = {}
@@ -19,6 +20,17 @@ class Session
         @timeout = timeout
     end
 
+    def Session.createClient
+        Signet::OAuth2::Client.new(
+                :client_id => '36638688001-8ak3mk5it4rlhehra8mhnpfh68rdtku9.apps.googleusercontent.com',
+                :client_secret => 'REMOVED-GOOGLE-CLIENT-SECRET',
+                :scope => 'openid email profile',
+                :authorization_uri => 'https://accounts.google.com/o/oauth2/auth',
+                :token_credential_uri =>  'https://www.googleapis.com/oauth2/v4/token',
+                :redirect_uri => 'http://ciecet.duckdns.org/media')
+    end
+    @@auth_uri = createClient.authorization_uri
+
     def save
         open(DBFILE, "w") { |f|
             f.puts @@sessions.inspect
@@ -31,7 +43,7 @@ class Session
         curl = %(http://#{ctx.vars['HOST_ADDR']}/#{
             (ctx.vars['BASE_PATH'] + ctx.vars['APP_PATH']).join("/").to_http})
 
-        sid = ctx.cookies["sid"]
+        sid = ctx.queries['sid'] || ctx.cookies['sid']
         session = @@sessions[sid]
 
         # ensure session data
@@ -73,38 +85,73 @@ class Session
                 ctx.reply 302, %(Location: #{curl})
             end
         when :trylogin
-            sess = {}
-            ctx.queries.each { |k,v|
-                next unless k =~ /^openid\./
-                sess[k] = v
-            }
-            oc = OpenID::Consumer.new(sess, OpenID::Store::Filesystem.new("/tmp/openid"))
-            if sess.empty?
-                r = oc.begin("https://www.google.com/accounts/o8/id")
-                axreq = OpenID::AX::FetchRequest.new
-                axreq.ns_alias = 'ext1'
-                axreq.add(OpenID::AX::AttrInfo.new('http://axschema.org/contact/email','email',true))
-                r.add_extension(axreq)
 
-                redir = r.redirect_url(burl, curl)
-                ctx.reply 302, %(Location: #{redir})
-            else
-                r = oc.complete(sess, curl)
-                email = sess["openid.ext1.value.email"]
-                unless OpenID::Consumer::SuccessResponse === r &&
-                        (!@users || @users.include?(email))
-                    session.replace :state => :anonymous
-                    throw "Authentication failed: #{r.message}"
-                end
+            unless ctx.queries['code']
+                # => "https://example.org/oauth/authorization?response_type=code&client_id=client_id&redirect_uri=http://localhost:8080/oauth2/callback"
+                # google's example
+                #https://accounts.google.com/o/oauth2/v2/auth?
+                #client_id=424911365001.apps.googleusercontent.com&
+                #response_type=code&
+                #scope=openid%20email&
+                #redirect_uri=https://oauth2-login-demo.example.com/code&
+                #state=security_token%3D138r5719ru3e1%26url%3Dhttps://oauth2-login-demo.example.com/myHome&
+                #login_hint=jsmith@example.com&
+                #openid.realm=example.com&
+                #hd=example.com
 
-                session[:stime] = Time.now.to_i
-                session[:user] = email
-                session[:state] = :authenticated
-                save
-                ctx.reply 302, %(Location: #{curl})
+                # => OAuth2::Response
+                # google example
+                # https://oa2cb.example.com/code?
+                # state=security_token%3D138r5719ru3e1%26url%3Dhttps://oa2cb.example.com/myHome&
+                # code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7
+
+                session[:url] = curl
+                ctx.reply 302, %(Location: #{@@auth_uri})
+                return
             end
+
+            client = Session::createClient
+            client.code = ctx.queries['code']
+            client.fetch_access_token!
+
+            # Token request
+            #POST /oauth2/v4/token HTTP/1.1
+            #Host: www.googleapis.com
+            #Content-Type: application/x-www-form-urlencoded
+            #
+            #code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7&
+            #client_id=8819981768.apps.googleusercontent.com&
+            #client_secret={client_secret}&
+            #redirect_uri=https://oauth2-login-demo.example.com/code&
+            #grant_type=authorization_code
+
+            # Token response
+            #access_token    A token that can be sent to a Google API.
+            #id_token    A JWT that contains identity information about the user that is digitally signed by Google.
+            #expires_in  The remaining lifetime of the access token.
+            #token_type  Identifies the type of token returned. At this time, this field always has the value Bearer.
+            #refresh_token (optional)    This field is only present if access_type=offline is included in the authentication request. For details, see Refresh tokens.
+
+=begin
+decoded_id_token
+{"iss"=>"https://accounts.google.com", "at_hash"=>"HK6E_P6Dh8Y93mRNtsDB1Q", "aud"=>"1234987819200.apps.googleusercontent.com", "sub"=>"10769150350006150715113082367", "email_verified"=>true, "azp"=>"1234987819200.apps.googleusercontent.com", "email"=>"jsmith@example.com", "iat"=>1353601026, "exp"=>1353604926, "name"=>"J Smith", "picture"=>"https://example.com/photo.jpg", "given_name"=>"J", "family_name"=>"Smith", "locale"=>"en"}
+=end
+            email = client.decoded_id_token["email"]
+            unless (!@users || @users.include?(email))
+                session.replace :state => :anonymous
+                throw "Authentication failed: #{r.message}"
+            end
+
+            session[:stime] = Time.now.to_i
+            session[:user] = email
+            session[:state] = :authenticated
+            url = session.delete(:url)
+            save
+            ctx.reply 302, %(Location: #{url})
+            return
         else
             throw "Invalid session state."
         end
     end
 end
+

@@ -153,6 +153,7 @@ class MediaBrowser
             end
             ctx.reply 302, %(Location: http://#{ctx.vars['HOST_ADDR']}/#{(bp+ap).join("/").to_http})
         when "browse"
+            sid = ctx.cookies['sid']
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>"
             out << ap.join(" / ").to_html
@@ -276,16 +277,17 @@ class MediaBrowser
             if mp3s.size > 1
                 p = (bp+ap).join("/").to_http
                 #out << %(<h3><a href="/#{p}?o=playlist">PlayAll</a>)
-                out << %(<h3><a href="/#{p}?o=playlist" onclick="return playAudio(href);">PlayAll</a>)
-                out << %( (<a href="/#{p}?o=playlistlow" onclick="return playAudio(href);">Low</a>)</h3>)
+                out << %(<h3><a href="/#{p}?o=playlist&sid=#{sid}" onclick="return playAudio(href);">PlayAll</a>)
+                out << %( (<a href="/#{p}?o=playlistlow&sid=#{sid}" onclick="return playAudio(href);">Low</a>)</h3>)
             end
 
             mp3s.each_index { |i|
                 e = mp3s[i]
                 p = (bp+ap+[e]).join("/").to_http
                 check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
-                out << %(#{check}<a href="/#{p}" onclick="return playAudio(href);">#{e.to_html}</a>)
-                out << %( -- (<a href="/#{p}?o=playlistlow" onclick="return playAudio(href);">low</a>))
+                out << %(#{check}<a href="/#{p}?sid=#{sid}" onclick="return playAudio(href);">#{e.to_html}</a>)
+                out << %( -- (<a href="/#{p}?o=playlistlow&sid=#{sid}" onclick="return playAudio(href);">low</a>))
+                out << %( (<a href="/#{p}?o=raw&sid=#{sid}">raw</a>))
                 out << %(<br>)
             }
 
@@ -321,7 +323,11 @@ class MediaBrowser
                 }
                 check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
                 out << "<tr>"
-                out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="/#{p}">#{check}#{e.to_html}</a></td>)
+                if e =~ /\.(mp4|avi|mkv)$/i
+                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="/#{p}?sid=#{sid}">#{check}#{e.to_html}</a></td>)
+                else
+                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="/#{p}">#{check}#{e.to_html}</a></td>)
+                end
                 out << "</tr>"
             }
             out << %(</table>)
