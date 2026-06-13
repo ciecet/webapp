@@ -12,7 +12,7 @@ STATUS_MESSAGES = {
 
 class Context
     attr_reader :io, :env, :replied
-    attr_reader :queries, :cookies, :posts, :vars
+    attr_reader :queries, :cookies, :vars
 
     def initialize io, env
         @io = io
@@ -36,23 +36,20 @@ class Context
         @vars['APP_PATH'] = du.split("/") - ["", ".", ".."]
         @vars['BASE_PATH'] = []
 
-        @vars['HOST_ADDR'] = env['HTTP_HOST']
-        unless env['SERVER_PORT'] == '80'
-            @vars['HOST_ADDR'] += ":"+env['SERVER_PORT']
+        case [env['REQUEST_SCHEME'], env['SERVER_PORT']]
+        when ['http', '80'], ['https', '443']
+            @vars['HOST_ADDR'] = env['HTTP_HOST']
+        else
+            @vars['HOST_ADDR'] = "#{env['HTTP_HOST']}:#{env['SERVER_PORT']}"
         end
-
     end
 
-    def readposts
-        return if @posts
-        cl = env['CONTENT_LENGTH']
-        return unless cl && env['REQUEST_METHOD'] == "POST"
+    def content
+        return @content if @content
+        cl = env['CONTENT_LENGTH'].to_i
+        return unless cl > 0 && env['REQUEST_METHOD'] == "POST"
 
-        @posts = {}
-        @io.recv(cl.to_i).split("\n").each { |l|
-            (k,v) = l.split("=",2)
-            @posts[k] = v.from_http if v
-        }
+        @content = @io.recv(cl)
     end
 
     def reply status, *headers

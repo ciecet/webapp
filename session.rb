@@ -27,7 +27,7 @@ class Session
                 :scope => 'openid email profile',
                 :authorization_uri => 'https://accounts.google.com/o/oauth2/auth',
                 :token_credential_uri =>  'https://www.googleapis.com/oauth2/v4/token',
-                :redirect_uri => 'http://ciecet.duckdns.org/media')
+                :redirect_uri => 'https://ciecet.net/media')
     end
     @@auth_uri = createClient.authorization_uri
 
@@ -38,9 +38,9 @@ class Session
     end
 
     def call ctx
-        burl = %(http://#{ctx.vars['HOST_ADDR']}/#{
+        burl = %(https://#{ctx.vars['HOST_ADDR']}/#{
             ctx.vars['BASE_PATH'].join("/").to_http})
-        curl = %(http://#{ctx.vars['HOST_ADDR']}/#{
+        curl = %(https://#{ctx.vars['HOST_ADDR']}/#{
             (ctx.vars['BASE_PATH'] + ctx.vars['APP_PATH']).join("/").to_http})
 
         sid = ctx.queries['sid'] || ctx.cookies['sid']

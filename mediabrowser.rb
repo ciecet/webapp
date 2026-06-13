@@ -102,6 +102,8 @@ class MediaBrowser
         case op
         when "static"
             WebApp::File.new(hostpath).call ctx
+        when "text"
+            WebApp::File.new(hostpath, "text/plain").call ctx
         when "raw"
             WebApp::File.new(hostpath, "application/octet-stream").call ctx
         when "textpager"
@@ -231,13 +233,16 @@ class MediaBrowser
             <script type="text/javascript">
                 imagePaths = [ #{images.map{|e|([""]+bp+ap+[e]).join("/").to_http.inspect}.join(", ")} ];
                 imageNames = [ #{images.map{|e|"'"+e.to_html.gsub("'","\\'")+"'"}.join(", ")} ];
+                var imageIndex = -1;
                 function showImage(i) {
                     d = document.getElementById("imageframe");
                     if (i < 0 || i >= imagePaths.length) {
                         d.innerHTML = "";
                         d.style.visibility = "hidden";
+                        imageIndex = -1;
                         return;
                     }
+                    imageIndex = i;
 
                     ihtml = "";
                     ihtml +="<div style='position:absolute;left:2%;top:2%;width:96%;height:96%;background:url("+imagePaths[i]+"?o=thumbnail);background-size:contain;background-repeat:no-repeat;background-position:center center;background-origin:content-box;'></div>";
@@ -249,6 +254,13 @@ class MediaBrowser
                     d.innerHTML = ihtml;
                     d.style.visibility = "visible";
                 }
+                document.addEventListener('keydown', function (evt) {
+                    if (evt.key === 'ArrowLeft') {
+                        showImage(imageIndex - 1);
+                    } else if (evt.key === 'ArrowRight') {
+                        showImage(imageIndex + 1);
+                    }
+                });
             </script>
             <div style="z-index:9999;visibility:hidden;background-color:rgba(0,0,0,0.5);position:fixed;top:0%;bottom:0%;left:0%;right:0%;overflow:hidden;" id="imageframe"></div>
             }.htrim if images.size > 0
@@ -305,6 +317,7 @@ class MediaBrowser
                 out << "<tr>"
                 out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td>)
                 out << %(<a href="/#{p}">#{check}#{e.to_html}</a>)
+                out << %( (<a href="/#{p}?o=text">text</a>))
                 out << %( (<a href="/#{p}?o=raw">raw</a>))
                 out << %(</td>)
                 out << "</tr>"
