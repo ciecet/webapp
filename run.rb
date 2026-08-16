@@ -9,7 +9,7 @@ require 'webhook'
 require 'bedroomtv'
 require 'chad'
 
-users = ["ciecet@gmail.com", "okie9090@gmail.com"]
+users = ["ciecet@gmail.com", "okie9090@gmail.com", "someone@example.com"]
 
 map = WebApp::AppMap.new \
     "/media" => Session.new(MediaBrowser.new("/home/ciecet/media", users)),
