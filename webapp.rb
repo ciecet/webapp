@@ -14,9 +14,10 @@ class Context
     attr_reader :io, :env, :replied
     attr_reader :queries, :cookies, :vars
 
-    def initialize io, env
+    def initialize io, env, protocol=:http
         @io = io
         @env = env
+        @protocol = protocol
         @replied = false
         @queries = {}
         @cookies = {}
@@ -54,14 +55,19 @@ class Context
 
     def reply status, *headers
         o = StringIO.new
+        eol = @protocol == :fastcgi ? "\r\n" : "\n"
         #o << "Status: #{status} #{STATUS_MESSAGES[status]}\n"
-        o << "HTTP/1.1 #{status} #{STATUS_MESSAGES[status]}\n"
+        if @protocol == :fastcgi
+            o << "Status: #{status} #{STATUS_MESSAGES[status]}#{eol}"
+        else
+            o << "HTTP/1.1 #{status} #{STATUS_MESSAGES[status]}#{eol}"
+        end
         headers.flatten.each { |h|
             o << h
-            o << "\n"
+            o << eol
         }
-        o << "\n"
-        @io.puts o.string
+        o << eol
+        @io.write o.string
         @replied = true
     end
 end
@@ -105,6 +111,166 @@ class SCGI
                     io.close
                 end
             }
+        end
+    end
+end
+
+class FastcgiIO
+    def initialize socket, request_id, stdin
+        @socket = socket
+        @request_id = request_id
+        @app_io, @bridge_io = Socket.pair(:UNIX, :STREAM, 0)
+        @stdin_writer = Thread.new {
+            begin
+                @bridge_io.write stdin unless stdin.empty?
+            rescue Errno::EPIPE, IOError
+            ensure
+                @bridge_io.close_write unless @bridge_io.closed?
+            end
+        }
+        @stdout_reader = Thread.new {
+            begin
+                loop { write @bridge_io.readpartial(65535) }
+            rescue EOFError, IOError
+            end
+        }
+    end
+
+    def io
+        @app_io
+    end
+
+    def write data
+        data = data.to_s
+        offset = 0
+
+        while offset < data.bytesize
+            body = data.byteslice(offset, 65535)
+            @socket.write [1, 6, @request_id, body.bytesize, 0, 0].pack("CCnnCC")
+            @socket.write body
+            offset += body.bytesize
+        end
+
+        data.bytesize
+    end
+
+    def puts *strings
+        strings.each { |string| write(string.to_s + "\n") }
+        nil
+    end
+
+    def finish
+        @app_io.close unless @app_io.closed?
+        @stdin_writer.join
+        @stdout_reader.join
+        @bridge_io.close unless @bridge_io.closed?
+        @socket.write [1, 6, @request_id, 0, 0, 0].pack("CCnnCC")
+        @socket.write [1, 3, @request_id, 8, 0, 0].pack("CCnnCC")
+        @socket.write [0, 0, 0, 0, 0].pack("NC4")
+    end
+end
+
+class Fastcgi
+    VERSION = 1
+    BEGIN_REQUEST = 1
+    PARAMS = 4
+    STDIN = 5
+
+    def initialize port=9000
+        @server = TCPServer.new("localhost", port)
+    end
+
+    def run app=nil, &p
+        app = p unless app
+        loop do
+            Thread.start(@server.accept) { |socket|
+                ctx = nil
+                io = nil
+                begin
+                    request_id, env, body = read_request(socket)
+                    env["FCGI_ROLE"] = "RESPONDER"
+                    io = FastcgiIO.new(socket, request_id, body)
+                    ctx = Context.new(io.io, env, :fastcgi)
+                    app.call ctx
+                    raise "No response from application" unless ctx.replied
+                rescue
+                    puts $!.message
+                    puts $!.backtrace.join("\n")
+                    unless ctx && ctx.replied
+                        if ctx
+                            ctx.reply 500, "Content-Type: text/html"
+                            ctx.io.puts %{
+                                <html><title>#{$!.message}</title><body>
+                                <h1>500 Internal Server Error</h1>
+                                <h2>#{$!.message.to_html}</h2>
+                                <pre>#{$!.backtrace.join("\n").to_html}</pre>
+                                </body></html>
+                            }.htrim
+                        elsif io
+                            io.write "Status: 500 Internal Server Error\r\nContent-Type: text/html\r\n\r\n"
+                            io.write "<html><title>Internal Server Error</title><body><h1>500 Internal Server Error</h1></body></html>"
+                        end
+                    end
+                ensure
+                    io.finish if io
+                    socket.close
+                end
+            }
+        end
+    end
+
+    private
+
+    def read_request socket
+        request_id = nil
+        params = ""
+        body = ""
+        params_done = false
+        loop do
+            header = socket.read(8)
+            raise "Incomplete FastCGI record" unless header && header.bytesize == 8
+            version, type, id, length, padding, = header.unpack("CCnnCC")
+            raise "Unsupported FastCGI version #{version}" unless version == VERSION
+            request_id ||= id
+            content = length > 0 ? socket.read(length) : ""
+            socket.read(padding) if padding > 0
+
+            case type
+            when BEGIN_REQUEST
+                raise "FastCGI request IDs cannot be multiplexed" if request_id != id
+            when PARAMS
+                params_done = true if content.empty?
+                params << content unless content.empty?
+            when STDIN
+                break if content.empty? && params_done
+                body << content
+            end
+        end
+        [request_id, decode_params(params), body]
+    end
+
+    def decode_params data
+        env = {}
+        offset = 0
+        while offset < data.bytesize
+            name_length, used = field_length(data, offset)
+            offset += used
+            value_length, used = field_length(data, offset)
+            offset += used
+            name = data.byteslice(offset, name_length)
+            offset += name_length
+            env[name] = data.byteslice(offset, value_length)
+            offset += value_length
+        end
+        env
+    end
+
+    def field_length data, offset
+        first = data.getbyte(offset)
+        if first & 0x80 == 0
+            [first, 1]
+        else
+            [data.byteslice(offset, 4).unpack1("N") & 0x7fffffff, 4]
         end
     end
 end

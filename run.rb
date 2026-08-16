@@ -19,4 +19,5 @@ map = WebApp::AppMap.new \
     #"/sendkin" => SendKin.new,
     #"/alexa" => WebHook.new(),
 
-WebApp::SCGI.new(9000).run map
+#WebApp::SCGI.new(9000).run map
+WebApp::Fastcgi.new(9000).run map
