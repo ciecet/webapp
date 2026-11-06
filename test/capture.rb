@@ -61,6 +61,7 @@ module Capture
         ["session-new",       "GET", "/doc/", save_sid: true],
         ["session-anonymous", "GET", "/doc/", use_sid: true],
         ["session-trylogin",  "GET", "/doc/", use_sid: true],
+        ["session-bad-state", "GET", "/doc/?code=x&state=forged", use_sid: true],
 
         # request parsing
         ["echo-get",          "GET", "/echo/a/b?x=1&y=%ED%95%9C&z", cookie: "c=d; e=%41"],
@@ -125,7 +126,7 @@ module Capture
         else
             out << "sha256: #{Digest::SHA256.hexdigest(body)}\n"
         end
-        out.gsub(/sid=\h{40}/, "sid=SID")
+        out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE")
     end
 
     def text? res, body

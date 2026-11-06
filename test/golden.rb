@@ -72,7 +72,8 @@ module Golden
     end
 
     def spawn_app tmp, media, server
-        env = { "GOOGLE_CLIENT_ID" => "test-client-id" }
+        env = { "GOOGLE_CLIENT_ID" => "test-client-id",
+                "WEBAPP_STATE_DIR" => File.join(tmp, "state") }
         Process.spawn(env, RbConfig.ruby, File.join(TEST, "serve.rb"), media, server, APP_PORT.to_s,
                       out: File.join(tmp, "app.log"), err: [:child, :out])
     end

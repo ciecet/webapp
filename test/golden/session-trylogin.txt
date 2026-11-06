@@ -1,5 +1,5 @@
 GET /doc/
 status: 302
-location: https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=test-client-id&redirect_uri=https://ciecet.net/media&response_type=code&scope=openid%20email%20profile
+location: https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=test-client-id&redirect_uri=https://ciecet.net/media&response_type=code&scope=openid%20email%20profile&state=STATE
 body-size: 0
 ---

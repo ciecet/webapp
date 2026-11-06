@@ -39,7 +39,16 @@ SECRETS
     * GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
         - Google OAuth2 client
         - used by session.rb
+        - optional GOOGLE_REDIRECT_URI (default https://ciecet.net/media);
+          it must be registered for the client in the Google console
 
     * ~/.ssh/remote
         - ssh key for pi@192.168.10.8 (IR remote)
         - used by ./send
+
+STATE
+
+    Kept in ~/.local/state/webapp (private), or $WEBAPP_STATE_DIR if set:
+
+    * sessions.json
+        - login sessions

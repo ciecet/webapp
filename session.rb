@@ -3,17 +3,29 @@
 #require 'openid/store/filesystem'
 #require 'digest/sha1'
 require 'securerandom'
+require 'json'
+require 'fileutils'
 require 'signet/oauth_2/client'
 require_relative 'webapp'
 
 class Session
 
     DEFAULT_TIMEOUT = 7*24*60*60
-    DBFILE="/tmp/session.cache"
+    # Sessions survive restarts in a private state directory.
+    DBFILE = File.join(WebApp.state_dir, "sessions.json")
 
-    @@sessions = {}
-    if File.file?(DBFILE)
-        @@sessions = eval(File.read(DBFILE))
+    @@lock = Mutex.new
+    @@sessions = begin
+        JSON.parse(File.read(DBFILE)).transform_values { |s|
+            s = s.transform_keys(&:to_sym)
+            s[:state] = s[:state].to_sym
+            s
+        }
+    rescue Errno::ENOENT
+        {}
+    rescue JSON::ParserError, NoMethodError => e
+        warn "Session: ignoring #{DBFILE}: #{e.message}"
+        {}
     end
 
     def initialize app, users=nil, timeout=DEFAULT_TIMEOUT
@@ -30,13 +42,18 @@ class Session
                 :scope => 'openid email profile',
                 :authorization_uri => 'https://accounts.google.com/o/oauth2/auth',
                 :token_credential_uri =>  'https://www.googleapis.com/oauth2/v4/token',
-                :redirect_uri => 'https://ciecet.net/media')
+                :redirect_uri => ENV.fetch('GOOGLE_REDIRECT_URI', 'https://ciecet.net/media'))
     end
-    @@auth_uri = createClient.authorization_uri
 
+    # Writes all sessions, dropping the ones older than the timeout.
     def save
-        open(DBFILE, "w") { |f|
-            f.puts @@sessions.inspect
+        @@lock.synchronize {
+            now = Time.now.to_i
+            @@sessions.delete_if { |_, s| now - (s[:stime] || s[:ctime] || 0) > @timeout }
+            FileUtils.mkdir_p File.dirname(DBFILE), mode: 0700
+            tmp = "#{DBFILE}.tmp"
+            File.open(tmp, "w", 0600) { |f| f.write JSON.generate(@@sessions) }
+            File.rename tmp, DBFILE
         }
     end
 
@@ -52,9 +69,10 @@ class Session
         # ensure session data
         unless sid && session
             sid = SecureRandom.hex(20)
-            @@sessions[sid] = {:state => :anonymous}
+            @@sessions[sid] = {:state => :anonymous, :ctime => Time.now.to_i}
+            secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
             ctx.reply 302,
-                "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly",
+                "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly#{secure}",
                 %(Location: #{curl})
             return
         end
@@ -105,8 +123,17 @@ class Session
                 # code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7
 
                 session[:url] = curl
-                ctx.reply 302, %(Location: #{@@auth_uri})
+                session[:oauth_state] = SecureRandom.hex(16)
+                auth_uri = Session.createClient.authorization_uri(state: session[:oauth_state])
+                ctx.reply 302, %(Location: #{auth_uri})
                 return
+            end
+
+            # the callback must carry the state we sent (login CSRF)
+            expected = session.delete(:oauth_state)
+            got = ctx.queries['state']
+            unless expected && got && Rack::Utils.secure_compare(expected, got)
+                raise WebApp::Forbidden, "OAuth state mismatch"
             end
 
             client = Session::createClient
@@ -135,8 +162,9 @@ class Session
 decoded_id_token
 {"iss"=>"https://accounts.google.com", "at_hash"=>"HK6E_P6Dh8Y93mRNtsDB1Q", "aud"=>"1234987819200.apps.googleusercontent.com", "sub"=>"10769150350006150715113082367", "email_verified"=>true, "azp"=>"1234987819200.apps.googleusercontent.com", "email"=>"jsmith@example.com", "iat"=>1353601026, "exp"=>1353604926, "name"=>"J Smith", "picture"=>"https://example.com/photo.jpg", "given_name"=>"J", "family_name"=>"Smith", "locale"=>"en"}
 =end
-            email = client.decoded_id_token["email"]
-            unless (!@users || @users.include?(email))
+            token = client.decoded_id_token
+            email = token["email"]
+            unless token["email_verified"] && (!@users || @users.include?(email))
                 session.replace :state => :anonymous
                 raise WebApp::Forbidden, "Authentication failed: #{email} is not allowed"
             end

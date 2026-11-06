@@ -13,6 +13,11 @@ require_relative 'util'
 # application, so it runs on any Rack server: Puma, or those in handlers.rb.
 module WebApp
 
+# Private directory for state that must survive restarts (sessions, keys).
+def self.state_dir
+    ENV['WEBAPP_STATE_DIR'] || ::File.expand_path("~/.local/state/webapp")
+end
+
 # Raise these to answer with a client error page instead of a 500, e.g.
 #   raise WebApp::NotFound, "no such file: #{path}"
 # The message goes to the log only.
