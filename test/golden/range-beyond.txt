@@ -1,0 +1,6 @@
+GET /media/video.mp4
+range: bytes=200-300
+status: 416
+content-range: bytes */100
+body-size: 0
+---

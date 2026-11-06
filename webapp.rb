@@ -299,9 +299,13 @@ class File
 
     def call ctx
         size = ::File.size(@filepath)
-        if ctx.env["HTTP_RANGE"] =~ /bytes=([0-9]*)-([0-9]*)(\/(.*))?/
-            b = $1.empty? ? 0 : $1.to_i
-            e = $2.empty? ? (size-1) : $2.to_i
+        # nil: no or unparsable Range, []: nothing satisfiable
+        ranges = Rack::Utils.get_byte_ranges(ctx.env["HTTP_RANGE"], size)
+        if ranges && ranges.empty?
+            ctx.reply 416, "Content-Range: bytes */#{size}"
+        elsif ranges && ranges.size == 1    # several ranges: send it all
+            b = ranges[0].begin
+            e = ranges[0].end
             ctx.reply 206,
                 "Cache-Control: no-cache",
                 "Pragma: no-cache",
