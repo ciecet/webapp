@@ -25,7 +25,7 @@ users = ["ciecet@gmail.com", "okie9090@gmail.com", "someone@example.com"]
 
 map = WebApp::AppMap.new(
     "/media" => Session.new(MediaBrowser.new("/home/ciecet/media", users)),
-    "/test" => WebApp::Dump.new,
+    "/test" => Session.new(WebApp::Dump.new, users),     # shows request details
     "/doc" => Session.new(WebApp::Dir.new("/home/ciecet/media/doc"), users),
     "/chad" => Chad.new,
     # "/bedroomtv" => BedroomTv.new,
