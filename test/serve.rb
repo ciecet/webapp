@@ -1,11 +1,20 @@
 #!/usr/bin/env ruby
-# Serves the test application over FastCGI.
+# Serves the test application, checked by Rack::Lint.
 #
-#   ruby test/serve.rb MEDIA_DIR PORT
-ROOT = File.expand_path("..", __dir__)
-Dir.chdir ROOT                  # webapp.rb loads mime.types from the cwd
-$LOAD_PATH.unshift ROOT
+#   ruby test/serve.rb MEDIA_DIR SERVER PORT     (SERVER: puma|fastcgi|scgi|http)
+require 'rack/lint'
+require_relative '../handlers'
 require_relative 'test_app'
 
 $stdout.sync = true
-WebApp::Fastcgi.new(Integer(ARGV[1])).run TestApp.build(ARGV[0])
+$stderr.sync = true
+app = Rack::Lint.new(WebApp::RackApp.new(TestApp.build(ARGV[0])))
+port = Integer(ARGV[2])
+
+case ARGV[1]
+when "puma" then WebApp::Puma.new(port).run app
+when "fastcgi" then WebApp::FastCGI.new(port).run app
+when "scgi" then WebApp::SCGI.new(port).run app
+when "http" then WebApp::HTTP.new(port).run app
+else abort "unknown server: #{ARGV[1]}"
+end

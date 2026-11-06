@@ -1,3 +1,7 @@
+# Alexa skill endpoint: bedroom TV remote (power, volume) via the IR
+# blaster reached by ./send (ssh to the Raspberry Pi, see README).
+# Not connected; to use it, uncomment its lines in run.rb. The path it
+# was served at was never recorded.
 require 'json'
 
 class BedroomTv
@@ -46,15 +50,15 @@ class BedroomTv
             puts k
             case k
             when "Power"
-                system("./send KEY_POWER")
+                system("#{__dir__}/send KEY_POWER")
             when "VolumeUp"
                 5.times {
-                    system("./send KEY_VOLUMEUP")
+                    system("#{__dir__}/send KEY_VOLUMEUP")
                     sleep 0.8
                 }
             when "VolumeDown"
                 5.times {
-                    system("./send KEY_VOLUMEDOWN")
+                    system("#{__dir__}/send KEY_VOLUMEDOWN")
                     sleep 0.8
                 }
             end

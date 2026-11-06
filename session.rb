@@ -2,6 +2,7 @@
 #require 'openid/extensions/ax'
 #require 'openid/store/filesystem'
 #require 'digest/sha1'
+require 'securerandom'
 require 'signet/oauth_2/client'
 
 class Session
@@ -49,11 +50,7 @@ class Session
 
         # ensure session data
         unless sid && session
-            sha1 = Digest::SHA1.new
-            sha1 << ctx.env['REMOTE_ADDR']
-            sha1 << ctx.env['REMOTE_PORT']
-            sha1 << rand.to_s
-            sid = sha1.hexdigest
+            sid = SecureRandom.hex(20)
             @@sessions[sid] = {:state => :anonymous}
             ctx.reply 302,
                 "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly",

@@ -1,23 +1,43 @@
-#!/usr/bin/ruby -Ku
+#!/usr/bin/env ruby
+# Puts the application together and runs it: which feature is served at
+# which path, and which server serves it. (Un)comment lines to connect a
+# feature or to switch servers.
 
-$: << "."
-require 'webapp'
-require 'session'
-require 'mediabrowser'
-require 'sendkin'
-require 'webhook'
-require 'bedroomtv'
-require 'chad'
+# Secrets (see README): KEY=VALUE lines. Read first, since other files use
+# them when loaded; variables already in the environment win.
+env = File.expand_path("~/.config/webapp/env")
+File.foreach(env) { |l|
+    next if l =~ /\A\s*(#|\z)/
+    (k, v) = l.chomp.split("=", 2)
+    ENV[k.strip] ||= v.to_s
+} if File.file?(env)
+
+require_relative 'webapp'
+require_relative 'handlers'
+require_relative 'session'
+require_relative 'mediabrowser'
+require_relative 'chad'
+# require_relative 'bedroomtv'      # Alexa: bedroom TV remote via IR
+# require_relative 'webhook'        # TV power/volume via IR
+# require_relative 'sendkin'        # web page to Kindle as PDF
 
 users = ["ciecet@gmail.com", "okie9090@gmail.com", "someone@example.com"]
 
-map = WebApp::AppMap.new \
+map = WebApp::AppMap.new(
     "/media" => Session.new(MediaBrowser.new("/home/ciecet/media", users)),
     "/test" => WebApp::Dump.new,
     "/doc" => Session.new(WebApp::Dir.new("/home/ciecet/media/doc"), users),
-    "/chad" => Chad.new()
-    #"/sendkin" => SendKin.new,
-    #"/alexa" => WebHook.new(),
+    "/chad" => Chad.new,
+    # "/bedroomtv" => BedroomTv.new,
+    # "/alexa" => WebHook.new,
+    # "/sendkin" => SendKin.new,
+)
+app = WebApp::RackApp.new(map)
 
-#WebApp::SCGI.new(9000).run map
-WebApp::Fastcgi.new(9000).run map
+$stdout.sync = true
+
+# Server (handlers.rb has the matching nginx config for each)
+WebApp::Puma.new(9000).run app
+# WebApp::FastCGI.new(9000).run app
+# WebApp::SCGI.new(9000).run app
+# WebApp::HTTP.new(9000).run app

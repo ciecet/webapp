@@ -2,12 +2,15 @@
 # Golden test: serve the test app behind a private nginx, replay the request
 # list, and compare the responses with test/golden/.
 #
-#   ruby test/golden.rb            # compare (exit 1 on difference)
-#   ruby test/golden.rb --update   # rewrite test/golden/ from this run
-#   ruby test/golden.rb --keep     # keep the temp dir for inspection
+#   ruby test/golden.rb [SERVER...]           # compare (exit 1 on difference)
+#   ruby test/golden.rb --update SERVER       # rewrite test/golden/ from SERVER
+#   ruby test/golden.rb --keep ...            # keep the temp dirs for inspection
 #
-# Needs nginx, convert, lame and mpg123. No root: nginx runs as the
-# current user on 127.0.0.1:18080 and talks FastCGI to the app on :19000.
+# SERVER is puma, fastcgi, scgi or http (default: all). Every server must
+# produce the same responses. The app runs under Rack::Lint.
+#
+# Needs nginx, magick/convert, lame and mpg123. No root: nginx runs as the
+# current user on 127.0.0.1:18080 and forwards to the app on :19000.
 require 'tmpdir'
 require 'socket'
 require 'fileutils'
@@ -19,18 +22,28 @@ module Golden
     GOLDEN = File.join(TEST, "golden")
     FRONT_PORT = 18080
     APP_PORT = 19000
+    SERVERS = %w(puma fastcgi scgi http)
 
     module_function
 
     def main args
         update = args.delete("--update")
         keep = args.delete("--keep")
-        tmp = Dir.mktmpdir("webapp-golden-")
+        servers = args.empty? ? SERVERS : args
+        unknown = servers - SERVERS
+        raise "unknown server: #{unknown.join(", ")}" unless unknown.empty?
+        raise "--update takes exactly one server" if update && servers.size != 1
+
+        servers.map { |server| run(server, update, keep) }.all?
+    end
+
+    def run server, update, keep
+        tmp = Dir.mktmpdir("webapp-golden-#{server}-")
         pids = []
         begin
             media = Fixtures.build(tmp)
-            pids << spawn_app(tmp, media)
-            pids << spawn_nginx(tmp)
+            pids << spawn_app(tmp, media, server)
+            pids << spawn_nginx(tmp, server)
             wait_port APP_PORT
             wait_port FRONT_PORT
             out = File.join(tmp, "out")
@@ -38,30 +51,44 @@ module Golden
             if update
                 FileUtils.rm_rf GOLDEN
                 FileUtils.cp_r out, GOLDEN
-                puts "updated #{GOLDEN}"
+                puts "#{server}: updated #{GOLDEN}"
                 true
             else
-                system("diff", "-ru", GOLDEN, out).tap { |same|
-                    puts(same ? "golden: OK (#{Capture::REQUESTS.size} requests)" : "golden: DIFFERENT")
-                }
+                same = system("diff", "-ru", GOLDEN, out)
+                puts "#{server}: #{same ? "OK" : "DIFFERENT"} (#{Capture::REQUESTS.size} requests)"
+                same
             end
         ensure
             pids.each { |pid| Process.kill("TERM", pid) rescue nil; Process.wait(pid) rescue nil }
+            log = File.join(tmp, "app.log")
+            problems = File.file?(log) ? File.readlines(log).grep(/Lint|Error|error/) : []
+            puts "#{server}: app log has #{problems.size} error lines, e.g. #{problems.first.strip}" unless problems.empty?
             if keep
-                puts "kept #{tmp}"
+                puts "#{server}: kept #{tmp}"
             else
                 FileUtils.rm_rf tmp
             end
         end
     end
 
-    def spawn_app tmp, media
+    def spawn_app tmp, media, server
         env = { "GOOGLE_CLIENT_ID" => "test-client-id" }
-        Process.spawn(env, RbConfig.ruby, File.join(TEST, "serve.rb"), media, APP_PORT.to_s,
+        Process.spawn(env, RbConfig.ruby, File.join(TEST, "serve.rb"), media, server, APP_PORT.to_s,
                       out: File.join(tmp, "app.log"), err: [:child, :out])
     end
 
-    def spawn_nginx tmp
+    def spawn_nginx tmp, server
+        upstream = "127.0.0.1:#{APP_PORT}"
+        location = case server
+        when "fastcgi"
+            "include #{TEST}/nginx/fastcgi_params; fastcgi_pass #{upstream};"
+        when "scgi"
+            "include #{TEST}/nginx/scgi_params; scgi_pass #{upstream};"
+        else
+            "proxy_pass http://#{upstream}; proxy_set_header Host $host; " \
+            "proxy_set_header X-Forwarded-Proto https;"
+        end
+
         dir = File.join(tmp, "nginx")
         FileUtils.mkdir_p File.join(dir, "tmp")
         File.write(File.join(dir, "nginx.conf"), <<~CONF)
@@ -80,10 +107,7 @@ module Golden
                 server {
                     listen 127.0.0.1:#{FRONT_PORT};
                     server_name ciecet.net;
-                    location / {
-                        include #{TEST}/nginx/fastcgi_params;
-                        fastcgi_pass localhost:#{APP_PORT};
-                    }
+                    location / { #{location} }
                 }
             }
         CONF
@@ -91,10 +115,10 @@ module Golden
                       out: File.join(dir, "stdout.log"), err: [:child, :out])
     end
 
-    def wait_port port, timeout = 10
+    def wait_port port, timeout = 15
         deadline = Time.now + timeout
         begin
-            TCPSocket.new("localhost", port).close
+            TCPSocket.new("127.0.0.1", port).close
         rescue SystemCallError
             raise "port #{port} did not open" if Time.now > deadline
             sleep 0.1

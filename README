@@ -1,29 +1,40 @@
 USAGE
 
-    Please refer run.rb.
-    It runs scgi server on port 9000.
+    run.rb      puts everything together: which feature is served at which
+                path, and which server runs it (Puma on 127.0.0.1:9000).
+                (Un)comment lines to connect a feature or switch servers.
+    run2.rb     example of a second instance with its own map (SCGI).
+
+    Applications are objects with call(ctx); see webapp.rb.
+    WebApp::RackApp.new(app) makes a Rack application of one, so it runs
+    on any Rack server: Puma, or the small home-made FastCGI/SCGI/HTTP
+    servers in handlers.rb (with nginx snippets for each).
+
+TESTS
+
+    ruby test/golden.rb [puma|fastcgi|scgi|http ...]
+
+    Serves a test app on a fixture media tree behind a private nginx
+    (no root needed) and compares the responses with test/golden/.
+    `--update SERVER` rewrites test/golden/ after an intended change.
 
 REQUIRED COMPONENTS
 
-    Minimum WebApp framework doesn't need any outer components.
-    However, you'll need followings to use core components.
+    * gems: see Gemfile (rack, puma, signet, rexml)
+        - gem install rack puma signet rexml
 
-    * gem install signet
-        - oauth2 library for google-api-client
-        - used by session.rb
-
-    * apt-get install mpg123 lame
-        - for mp3 concatination
+    * mpg123, lame
+        - for mp3 concatenation
         - used by mediabrowser.rb
 
-    * apt-get install convert
+    * ImageMagick (convert)
         - for thumbnail image generation
         - used by mediabrowser.rb
 
 SECRETS
 
     Kept out of git. ~/.config/webapp/env holds KEY=VALUE lines
-    (also usable as a systemd EnvironmentFile):
+    (also usable as a systemd EnvironmentFile; run.rb reads it too):
 
     * GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
         - Google OAuth2 client

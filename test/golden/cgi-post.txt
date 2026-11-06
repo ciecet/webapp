@@ -1,0 +1,10 @@
+POST /cgi
+status: 201
+content-type: text/plain
+body-size: 57
+---
+script_name=/cgi
+path_info=
+query=
+method=POST
+input=a=b

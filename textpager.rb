@@ -37,7 +37,7 @@ class TextPager
                 "Connection: close",
                 "Content-Type: text/plain",
                 "Content-Length: #{content.bytesize}"
-            ctx.io.puts content
+            ctx.io.write content
             return
         end
 

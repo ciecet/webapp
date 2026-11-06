@@ -1,3 +1,5 @@
+# Alexa skill endpoint: answers "okay" and sends a message to the device
+# at 192.168.13.5:7777 (socat). Served at /chad.
 require 'json'
 
 class Chad

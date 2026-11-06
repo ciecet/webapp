@@ -1,24 +1,31 @@
-require 'socket'
 require 'stringio'
+require 'rack'
+require_relative 'util'
 
+# Minimal web framework on top of Rack.
+#
+# Applications are objects with `call(ctx)`. They read the request from ctx
+# and answer with `ctx.reply status, "Name: value", ...` followed by writes
+# to `ctx.io` (buffered), or by `ctx.stream body` for large or open-ended
+# output (files, process output).
+#
+# WebApp::RackApp.new(app) turns such an application into a Rack
+# application, so it runs on any Rack server: Puma, or those in handlers.rb.
 module WebApp
-
-STATUS_MESSAGES = {
-    200 => "OK",
-    500 => "Internal Server Error",
-    206 => "Partial download",
-    302 => "Found"
-}
 
 class Context
     attr_reader :io, :env, :replied
     attr_reader :queries, :cookies, :vars
 
-    def initialize io, env, protocol=:http
-        @io = io
+    HOP_BY_HOP = %w(connection keep-alive transfer-encoding)
+
+    def initialize env
         @env = env
-        @protocol = protocol
+        @io = StringIO.new(String.new(encoding: Encoding::BINARY))
         @replied = false
+        @status = nil
+        @headers = {}
+        @body = nil
         @queries = {}
         @cookies = {}
         @vars = {}
@@ -33,320 +40,122 @@ class Context
             @cookies[k] = v.from_http if v
         }
 
-        du = env['DOCUMENT_URI'].from_http
-        @vars['APP_PATH'] = du.split("/") - ["", ".", ".."]
+        path = env['SCRIPT_NAME'].to_s + env['PATH_INFO'].to_s
+        @vars['APP_PATH'] = path.from_http.split("/") - ["", ".", ".."]
         @vars['BASE_PATH'] = []
-
-        case [env['REQUEST_SCHEME'], env['SERVER_PORT']]
-        when ['http', '80'], ['https', '443']
-            @vars['HOST_ADDR'] = env['HTTP_HOST']
-        else
-            @vars['HOST_ADDR'] = "#{env['HTTP_HOST']}:#{env['SERVER_PORT']}"
-        end
+        @vars['HOST_ADDR'] = env['HTTP_HOST'] || env['SERVER_NAME']   # Host only, as before
     end
 
     def content
         return @content if @content
-        cl = env['CONTENT_LENGTH'].to_i
-        return unless cl > 0 && env['REQUEST_METHOD'] == "POST"
-
-        @content = @io.recv(cl)
+        return unless env['CONTENT_LENGTH'].to_i > 0 && env['REQUEST_METHOD'] == "POST"
+        input = env['rack.input'] or return
+        @content = input.read
     end
 
     def reply status, *headers
-        o = StringIO.new
-        eol = @protocol == :fastcgi ? "\r\n" : "\n"
-        #o << "Status: #{status} #{STATUS_MESSAGES[status]}\n"
-        if @protocol == :fastcgi
-            o << "Status: #{status} #{STATUS_MESSAGES[status]}#{eol}"
-        else
-            o << "HTTP/1.1 #{status} #{STATUS_MESSAGES[status]}#{eol}"
-        end
+        @status = status
         headers.flatten.each { |h|
-            o << h
-            o << eol
+            (name, value) = h.split(":", 2)
+            name = name.strip.downcase
+            next if HOP_BY_HOP.include?(name)
+            value = value.to_s.strip
+            @headers[name] = @headers.key?(name) ? [*@headers[name], value] : value
         }
-        o << eol
-        @io.write o.string
         @replied = true
     end
-end
 
-class SCGI
-    def initialize port=9000
-        @server = TCPServer.new("localhost", port)
+    # Answer with body (responds to each; close is called when done)
+    # instead of what was written to io.
+    def stream body
+        @body = body
     end
 
-    def run app=nil, &p
-        app = p unless app
-        loop do
-            Thread.start(@server.accept) { |io|
-                ctx = nil
-                begin
-                    h = io.recv(10).split(":")
-                    h = h[1]+io.recv(h[0].to_i - h[1].size)
-                    throw "No trailing comma" unless io.recv(1) == ","
-                    ctx = Context.new(io, Hash[*h.split("\0")])
-                    app.call ctx
-                    throw "No response from application" unless ctx.replied
-                rescue
-                    puts $!.message
-                    puts $!.backtrace.join("\n")
-                    unless ctx && ctx.replied
-                        ctx.reply 500, "Content-Type: text/html"
-                        ctx.io.puts %{
-                            <html><title>#{$!.message}</title><body>
-                            <h1>500 Internal Server Error</h1>
-                            <h2>#{$!.message.to_html}</h2>
-                            <pre>#{$!.backtrace.join("\n").to_html}</pre>
-                            <h2>Environments:</h2>
-                            <pre>#{
-                                ctx.env.map{|k,v|"#{k} = #{v}"}.
-                                join("\n").to_html
-                            }</pre>
-                            </body></html>
-                        }.htrim
-                    end
-                ensure
-                    io.close
-                end
-            }
+    def rack_response
+        raise "No response from application" unless @replied
+        return [@status, @headers, @body] if @body
+
+        data = @io.string
+        unless @status < 200 || @status == 204 || @status == 304
+            @headers["content-length"] = data.bytesize.to_s
         end
+        [@status, @headers, [data]]
     end
 end
 
-class FastcgiIO
-    def initialize socket, request_id, stdin
-        @socket = socket
-        @request_id = request_id
-        @app_io, @bridge_io = Socket.pair(:UNIX, :STREAM, 0)
-        @stdin_writer = Thread.new {
+# Rack application wrapping a ctx application. Errors become a plain 500
+# page; the details go to the server log only.
+class RackApp
+    def initialize app
+        @app = app
+    end
+
+    def call env
+        ctx = Context.new(env)
+        @app.call ctx
+        ctx.rack_response
+    rescue StandardError => e
+        log = env['rack.errors'] || $stderr
+        log.puts ["#{e.class}: #{e.message}", *e.backtrace].join("\n")
+        log.flush
+        [500, { "content-type" => "text/html" },
+         ["<html><title>500 Internal Server Error</title><body>" \
+          "<h1>500 Internal Server Error</h1></body></html>"]]
+    end
+end
+
+# Streams length bytes of a file starting at offset.
+class FileBody
+    CHUNK = 64 * 1024
+
+    def initialize path, offset, length
+        @path = path
+        @offset = offset
+        @length = length
+    end
+
+    def each
+        ::File.open(@path, "rb") { |f|
+            f.seek(@offset)
+            left = @length
+            while left > 0 && (data = f.read([CHUNK, left].min))
+                yield data
+                left -= data.bytesize
+            end
+        }
+    end
+end
+
+# Streams the standard output of a shell command, optionally feeding input
+# to its standard input. The command starts right away; close kills it if
+# it is still running (e.g. the client went away).
+class PipeBody
+    CHUNK = 64 * 1024
+    attr_reader :io
+
+    def initialize cmd, input: nil, env: {}
+        @io = IO.popen(env, cmd, "r+b", pgroup: true)
+        # feed input in the background so a chatty command can't deadlock
+        @feeder = Thread.new {
             begin
-                @bridge_io.write stdin unless stdin.empty?
-            rescue Errno::EPIPE, IOError
+                @io.write input if input
+            rescue IOError, SystemCallError
             ensure
-                @bridge_io.close_write unless @bridge_io.closed?
-            end
-        }
-        @stdout_reader = Thread.new {
-            begin
-                loop { write @bridge_io.readpartial(65535) }
-            rescue EOFError, IOError
+                @io.close_write rescue nil
             end
         }
     end
 
-    def io
-        @app_io
+    def each
+        loop { yield @io.readpartial(CHUNK) }
+    rescue EOFError
     end
 
-    def write data
-        data = data.to_s
-        offset = 0
-
-        while offset < data.bytesize
-            body = data.byteslice(offset, 65535)
-            @socket.write [1, 6, @request_id, body.bytesize, 0, 0].pack("CCnnCC")
-            @socket.write body
-            offset += body.bytesize
-        end
-
-        data.bytesize
-    end
-
-    def puts *strings
-        strings.each { |string| write(string.to_s + "\n") }
-        nil
-    end
-
-    def finish
-        @app_io.close unless @app_io.closed?
-        @stdin_writer.join
-        @stdout_reader.join
-        @bridge_io.close unless @bridge_io.closed?
-        @socket.write [1, 6, @request_id, 0, 0, 0].pack("CCnnCC")
-        @socket.write [1, 3, @request_id, 8, 0, 0].pack("CCnnCC")
-        @socket.write [0, 0, 0, 0, 0].pack("NC4")
-    end
-end
-
-class Fastcgi
-    VERSION = 1
-    BEGIN_REQUEST = 1
-    PARAMS = 4
-    STDIN = 5
-
-    def initialize port=9000
-        @server = TCPServer.new("localhost", port)
-    end
-
-    def run app=nil, &p
-        app = p unless app
-        loop do
-            Thread.start(@server.accept) { |socket|
-                ctx = nil
-                io = nil
-                begin
-                    request_id, env, body = read_request(socket)
-                    env["FCGI_ROLE"] = "RESPONDER"
-                    io = FastcgiIO.new(socket, request_id, body)
-                    ctx = Context.new(io.io, env, :fastcgi)
-                    app.call ctx
-                    raise "No response from application" unless ctx.replied
-                rescue
-                    puts $!.message
-                    puts $!.backtrace.join("\n")
-                    unless ctx && ctx.replied
-                        if ctx
-                            ctx.reply 500, "Content-Type: text/html"
-                            ctx.io.puts %{
-                                <html><title>#{$!.message}</title><body>
-                                <h1>500 Internal Server Error</h1>
-                                <h2>#{$!.message.to_html}</h2>
-                                <pre>#{$!.backtrace.join("\n").to_html}</pre>
-                                </body></html>
-                            }.htrim
-                        elsif io
-                            io.write "Status: 500 Internal Server Error\r\nContent-Type: text/html\r\n\r\n"
-                            io.write "<html><title>Internal Server Error</title><body><h1>500 Internal Server Error</h1></body></html>"
-                        end
-                    end
-                ensure
-                    io.finish if io
-                    socket.close
-                end
-            }
-        end
-    end
-
-    private
-
-    def read_request socket
-        request_id = nil
-        params = ""
-        body = ""
-        params_done = false
-        loop do
-            header = socket.read(8)
-            raise "Incomplete FastCGI record" unless header && header.bytesize == 8
-            version, type, id, length, padding, = header.unpack("CCnnCC")
-            raise "Unsupported FastCGI version #{version}" unless version == VERSION
-            request_id ||= id
-            content = length > 0 ? socket.read(length) : ""
-            socket.read(padding) if padding > 0
-
-            case type
-            when BEGIN_REQUEST
-                raise "FastCGI request IDs cannot be multiplexed" if request_id != id
-            when PARAMS
-                params_done = true if content.empty?
-                params << content unless content.empty?
-            when STDIN
-                break if content.empty? && params_done
-                body << content
-            end
-        end
-        [request_id, decode_params(params), body]
-    end
-
-    def decode_params data
-        env = {}
-        offset = 0
-        while offset < data.bytesize
-            name_length, used = field_length(data, offset)
-            offset += used
-            value_length, used = field_length(data, offset)
-            offset += used
-            name = data.byteslice(offset, name_length)
-            offset += name_length
-            env[name] = data.byteslice(offset, value_length)
-            offset += value_length
-        end
-        env
-    end
-
-    def field_length data, offset
-        first = data.getbyte(offset)
-        if first & 0x80 == 0
-            [first, 1]
-        else
-            [data.byteslice(offset, 4).unpack1("N") & 0x7fffffff, 4]
-        end
-    end
-end
-
-class Server
-    def initialize port=8080
-        @server = TCPServer.new("0.0.0.0", port)
-    end
-
-    def run app=nil, &p
-        app = p unless app
-        loop do
-            Thread.start(@server.accept) { |io|
-                ctx = nil
-                begin
-                    reqline = nil
-                    env = {}
-                    loop do
-                        l = io.readline.strip
-                        break if l.empty?
-
-                        unless reqline
-                            reqline = l
-                        else
-                            (k,v) = l.split(":", 2)
-                            next unless v
-                            env[k.strip.upcase] = v.strip
-                        end
-                    end
-
-                    (m,u,p) = reqline.split
-                    env["REQUEST_METHOD"] = m
-                    env["REQUEST_URI"] = u
-                    env["SERVER_PROTOCOL"] = p
-                    (u,q) = u.split("?", 2)
-                    env["DOCUMENT_URI"] = u
-                    env["QUERY_STRING"] = q || ""
-
-                    (_,p,_,ip) = io.peeraddr(:numeric)
-                    env["REMOTE_ADDR"] = ip
-                    env["REMOTE_PORT"] = p.to_s
-                    (_,p,_,ip) = io.addr(:numeric)
-                    env["HTTP_HOST"] = ip
-                    env["SERVER_PORT"] = p.to_s
-                    env["SERVER_NAME"] = "localhost"
-                    if env.has_key? "COOKIE"
-                        env["HTTP_COOKIE"] = env.delete "COOKIE"
-                    end
-
-                    ctx = Context.new(io, env)
-
-                    app.call ctx
-                    throw "No response from application" unless ctx.replied
-                rescue
-                    puts $!.message
-                    puts $!.backtrace.join("\n")
-                    unless ctx && ctx.replied
-                        ctx.reply 500, "Content-Type: text/html"
-                        ctx.io.puts %{
-                            <html><title>#{$!.message}</title><body>
-                            <h1>500 Internal Server Error</h1>
-                            <h2>#{$!.message.to_html}</h2>
-                            <pre>#{$!.backtrace.join("\n").to_html}</pre>
-                            <h2>Environments:</h2>
-                            <pre>#{
-                                ctx.env.map{|k,v|"#{k} = #{v}"}.
-                                join("\n").to_html
-                            }</pre>
-                            </body></html>
-                        }.htrim
-                    end
-                ensure
-                    io.close
-                end
-            }
-        end
+    def close
+        return if @io.closed?
+        Process.kill("TERM", -@io.pid) rescue nil
+        @feeder.join
+        @io.close
     end
 end
 
@@ -357,7 +166,7 @@ class Dump
             <html><body>
             <h2>Environments</h2>
             #{ctx.env.map{|k,v|
-                "<b>#{k.to_html}</b> = #{v.to_html}"
+                "<b>#{k.to_html}</b> = #{v.to_s.to_html}"
             }.join("<br>")}
             <h2>Queries</h2>
             #{ctx.queries.map{|k,v|
@@ -400,20 +209,36 @@ class AppMap
     end
 end
 
+# Runs a CGI program (e.g. a script) and relays its output.
+#   "/cgi" => WebApp::CGI.new("/path/to/script.cgi")
 class CGI
     def initialize cmd
         @exec = cmd
     end
 
     def call ctx
-        ctx.env['SCRIPT_NAME'] = ctx.env['DOCUMENT_URI']+"/index.cgi"
-        pid = Process.spawn(ctx.env, @exec, :in=>'/dev/null', :out=>ctx.io)
-        Process.detach(pid)
+        env = ctx.env.select { |k, v| k =~ /\A[A-Z_]+\z/ && v.is_a?(String) }
+        env['SCRIPT_NAME'] = "/" + ctx.vars['BASE_PATH'].join("/")
+        env['PATH_INFO'] = ctx.vars['APP_PATH'].empty? ? "" : "/" + ctx.vars['APP_PATH'].join("/")
+        env['GATEWAY_INTERFACE'] = "CGI/1.1"
+        body = PipeBody.new(@exec, input: ctx.content, env: env)
+
+        status = 200
+        headers = []
+        while (line = body.io.gets) && !(line = line.chomp).empty?
+            if line =~ /\AStatus:\s*(\d+)/i
+                status = $1.to_i
+            else
+                headers << line
+            end
+        end
+        ctx.reply status, headers
+        ctx.stream body
     end
 end
 
 MIME_TYPES = {}
-open("mime.types", "r") { |f| f.each_line {|l|
+open(::File.join(__dir__, "mime.types"), "r") { |f| f.each_line {|l|
     l = l.strip.gsub(/#.*/, "").split
     next unless l.size > 1
     l[1..-1].each { |ext|
@@ -451,20 +276,16 @@ class File
                 "Content-Range: bytes #{b}-#{e}/#{size}",
                 "Content-Length: #{e - b + 1}",
                 "Accept-Ranges: bytes"
-            open(@filepath, "r") {|f|
-                IO.copy_stream(f, ctx.io, (e-b+1), b)
-            }
+            ctx.stream FileBody.new(@filepath, b, e - b + 1)
         else
-            ctx.reply 200, 
+            ctx.reply 200,
                 "Cache-Control: no-cache",
                 "Pragma: no-cache",
                 "Connection: close",
                 "Content-Type: #{@mimetype}",
                 "Content-Length: #{size}",
                 "Accept-Ranges: bytes"
-            open(@filepath, "r") {|f|
-                IO.copy_stream(f, ctx.io)
-            }
+            ctx.stream FileBody.new(@filepath, 0, size)
         end
     end
 end

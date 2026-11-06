@@ -66,6 +66,8 @@ module Capture
         ["echo-get",          "GET", "/echo/a/b?x=1&y=%ED%95%9C&z", cookie: "c=d; e=%41"],
         ["echo-post",         "POST", "/echo/p", body: "hello=world&n=1"],
         ["dump",              "GET", "/dump/x?q=1", cookie: "c=d", omit_body: true],
+        ["cgi-get",           "GET", "/cgi/extra/path?q=1"],
+        ["cgi-post",          "POST", "/cgi", body: "a=b"],
 
         # access-control changes (these mutate the fixture tree)
         ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],

@@ -1,10 +1,10 @@
-require 'util'
 require "rexml/document"
 require 'rexml/xpath'
 require 'fileutils'
 require 'stringio'
-require 'webapp'
-require 'textpager'
+require_relative 'util'
+require_relative 'webapp'
+require_relative 'textpager'
 
 class MediaBrowser
 
@@ -117,17 +117,12 @@ class MediaBrowser
 
             lowopt = ("-q 0 -V 0" if op == "playlistlow")
 
-            begin
-                pipe = IO.pipe
-                pid = Process.spawn("mpg123 -s --list - | lame -r --vbr-new #{
-                        lowopt} - -", :in => pipe[0], :out => ctx.io)
-                each_mp3(hostpath) { |mp3f|
-                    pipe[1].puts mp3f
-                }
-            ensure
-                pipe[1].close
-                Process.detach(pid)
-            end
+            list = +""
+            each_mp3(hostpath) { |mp3f|
+                list << mp3f << "\n"
+            }
+            ctx.stream WebApp::PipeBody.new(
+                "mpg123 -s --list - | lame -r --vbr-new #{lowopt} - -", input: list)
         when "ac"
             throw "Unauthorized" unless invitee
             dir = File.dirname(hostpath)+"/.cache/access/#{invitee}"

@@ -1,0 +1,62 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    addressable (2.8.7)
+      public_suffix (>= 2.0.2, < 7.0)
+    base64 (0.3.0)
+    faraday (2.13.4)
+      faraday-net_http (>= 2.0, < 3.5)
+      json
+      logger
+    faraday-net_http (3.4.1)
+      net-http (>= 0.5.0)
+    json (2.9.1)
+    jwt (2.10.2)
+      base64
+    logger (1.6.4)
+    multi_json (1.17.0)
+    net-http (0.6.0)
+      uri
+    nio4r (2.7.5)
+    public_suffix (6.0.2)
+    puma (8.0.2)
+      nio4r (~> 2.0)
+    rack (3.2.8)
+    rexml (3.4.4)
+    signet (0.20.0)
+      addressable (~> 2.8)
+      faraday (>= 0.17.5, < 3.a)
+      jwt (>= 1.5, < 3.0)
+      multi_json (~> 1.10)
+    uri (1.0.4)
+
+PLATFORMS
+  ruby
+  x86_64-linux
+
+DEPENDENCIES
+  puma
+  rack (~> 3.2)
+  rexml
+  signet
+
+CHECKSUMS
+  addressable (2.8.7)
+  base64 (0.3.0)
+  faraday (2.13.4)
+  faraday-net_http (3.4.1)
+  json (2.9.1)
+  jwt (2.10.2)
+  logger (1.6.4)
+  multi_json (1.17.0)
+  net-http (0.6.0)
+  nio4r (2.7.5)
+  public_suffix (6.0.2)
+  puma (8.0.2)
+  rack (3.2.8)
+  rexml (3.4.4)
+  signet (0.20.0)
+  uri (1.0.4)
+
+BUNDLED WITH
+  4.0.3

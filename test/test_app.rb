@@ -4,9 +4,9 @@
 # can't run locally, so /media sits behind FakeSession, which takes the user
 # from a "testuser" cookie. /doc keeps the real Session to cover its
 # redirect flow up to the Google hand-off.
-require 'webapp'
-require 'session'
-require 'mediabrowser'
+require_relative '../webapp'
+require_relative '../session'
+require_relative '../mediabrowser'
 require_relative 'fixtures'
 
 module TestApp
@@ -46,6 +46,7 @@ module TestApp
             "/files" => WebApp::Dir.new(media),
             "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users),
             "/echo" => Echo.new,
-            "/dump" => WebApp::Dump.new
+            "/dump" => WebApp::Dump.new,
+            "/cgi" => WebApp::CGI.new(File.join(__dir__, "hello.cgi"))
     end
 end

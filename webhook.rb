@@ -1,3 +1,6 @@
+# Simple webhook: GET <path>/power|volu|vold sends TV IR keys via ./send.
+# Was served at /alexa. Not connected; to use it, uncomment its lines in
+# run.rb.
 class WebHook
     def call ctx
         ctx.reply 200, "Content-Type: plain/text"
@@ -10,15 +13,15 @@ class WebHook
             p k
             case k
             when "power"
-                system("./send KEY_POWER")
+                system("#{__dir__}/send KEY_POWER")
             when "volu", "volu"
                 5.times {
-                    system("./send KEY_VOLUMEUP")
+                    system("#{__dir__}/send KEY_VOLUMEUP")
                     sleep 0.8
                 }
             when "vold"
                 5.times {
-                    system("./send KEY_VOLUMEDOWN")
+                    system("#{__dir__}/send KEY_VOLUMEDOWN")
                     sleep 0.8
                 }
             end

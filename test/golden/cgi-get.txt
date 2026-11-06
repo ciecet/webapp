@@ -1,0 +1,10 @@
+GET /cgi/extra/path?q=1
+status: 201
+content-type: text/plain
+body-size: 67
+---
+script_name=/cgi
+path_info=/extra/path
+query=q=1
+method=GET
+input=
