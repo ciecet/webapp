@@ -20,7 +20,15 @@ REQUIRED COMPONENTS
         - for thumbnail image generation
         - used by mediabrowser.rb
 
-Client id
-    36638688001-8ak3mk5it4rlhehra8mhnpfh68rdtku9.apps.googleusercontent.com
-Client Code
-    REMOVED-GOOGLE-CLIENT-SECRET
+SECRETS
+
+    Kept out of git. ~/.config/webapp/env holds KEY=VALUE lines
+    (also usable as a systemd EnvironmentFile):
+
+    * GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+        - Google OAuth2 client
+        - used by session.rb
+
+    * ~/.ssh/remote
+        - ssh key for pi@192.168.10.8 (IR remote)
+        - used by ./send

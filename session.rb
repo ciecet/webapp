@@ -20,10 +20,11 @@ class Session
         @timeout = timeout
     end
 
+    # Credentials come from the environment (see README, SECRETS).
     def Session.createClient
         Signet::OAuth2::Client.new(
-                :client_id => '36638688001-8ak3mk5it4rlhehra8mhnpfh68rdtku9.apps.googleusercontent.com',
-                :client_secret => 'REMOVED-GOOGLE-CLIENT-SECRET',
+                :client_id => ENV['GOOGLE_CLIENT_ID'],
+                :client_secret => ENV['GOOGLE_CLIENT_SECRET'],
                 :scope => 'openid email profile',
                 :authorization_uri => 'https://accounts.google.com/o/oauth2/auth',
                 :token_credential_uri =>  'https://www.googleapis.com/oauth2/v4/token',
