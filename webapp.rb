@@ -13,6 +13,22 @@ require_relative 'util'
 # application, so it runs on any Rack server: Puma, or those in handlers.rb.
 module WebApp
 
+# Raise these to answer with a client error page instead of a 500, e.g.
+#   raise WebApp::NotFound, "no such file: #{path}"
+# The message goes to the log only.
+class HTTPError < StandardError
+    def status = 500
+end
+class BadRequest < HTTPError
+    def status = 400
+end
+class Forbidden < HTTPError
+    def status = 403
+end
+class NotFound < HTTPError
+    def status = 404
+end
+
 class Context
     attr_reader :io, :env, :replied
     attr_reader :queries, :cookies, :vars
@@ -83,7 +99,7 @@ class Context
     end
 end
 
-# Rack application wrapping a ctx application. Errors become a plain 500
+# Rack application wrapping a ctx application. Errors become a plain error
 # page; the details go to the server log only.
 class RackApp
     def initialize app
@@ -94,13 +110,26 @@ class RackApp
         ctx = Context.new(env)
         @app.call ctx
         ctx.rack_response
+    rescue HTTPError => e
+        log env, "#{e.status} #{e.message}"
+        error_page e.status
     rescue StandardError => e
+        log env, "#{e.class}: #{e.message}", *e.backtrace
+        error_page 500
+    end
+
+    private
+
+    def log env, *lines
         log = env['rack.errors'] || $stderr
-        log.puts ["#{e.class}: #{e.message}", *e.backtrace].join("\n")
+        log.puts lines.join("\n")
         log.flush
-        [500, { "content-type" => "text/html" },
-         ["<html><title>500 Internal Server Error</title><body>" \
-          "<h1>500 Internal Server Error</h1></body></html>"]]
+    end
+
+    def error_page status
+        title = "#{status} #{Rack::Utils::HTTP_STATUS_CODES[status]}"
+        [status, { "content-type" => "text/html" },
+         ["<html><title>#{title}</title><body><h1>#{title}</h1></body></html>"]]
     end
 end
 
@@ -205,7 +234,7 @@ class AppMap
             return
         }
 
-        throw "No application found for #{(bp+ap).join("/")}"
+        raise NotFound, "No application found for #{(bp+ap).join("/")}"
     end
 end
 
@@ -248,7 +277,7 @@ open(::File.join(__dir__, "mime.types"), "r") { |f| f.each_line {|l|
 
 class File
     def initialize filepath, mt=nil
-        throw "File not found: #{filepath}" unless ::File.file?(filepath)
+        raise NotFound, "File not found: #{filepath}" unless ::File.file?(filepath)
         @filepath = filepath
         unless mt
             mt = MIME_TYPES[(filepath[/[^.]*$/] || "").downcase]
@@ -297,7 +326,7 @@ class Dir
 
     def call ctx
         ap = ctx.vars['APP_PATH']
-        throw "APP_PATH was determined." unless ap
+        raise "APP_PATH was not determined." unless ap
         bp = ctx.vars['BASE_PATH']
 
         hostpath = ([@hostBasePath]+ap).join("/")

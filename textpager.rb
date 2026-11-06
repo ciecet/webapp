@@ -1,11 +1,12 @@
 require 'stringio'
+require_relative 'webapp'
 
 class TextPager
 
     PAGE_SIZE = 5000
 
     def initialize filepath
-        throw "File not found: #{filepath}" unless ::File.file?(filepath)
+        raise WebApp::NotFound, "File not found: #{filepath}" unless ::File.file?(filepath)
         @filepath = filepath
         @size = File.size(@filepath)
         @numPages = (@size + PAGE_SIZE - 1) / PAGE_SIZE

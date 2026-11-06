@@ -1,5 +1,6 @@
 GET /media/private/secret.txt
-status: 500
+status: 403
 content-type: text/html
+body-size: 76
 ---
-(5xx body omitted)
+<html><title>403 Forbidden</title><body><h1>403 Forbidden</h1></body></html>

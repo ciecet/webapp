@@ -1,5 +1,6 @@
 GET /media/hello%20world.txt?o=bogus
-status: 500
+status: 400
 content-type: text/html
+body-size: 80
 ---
-(5xx body omitted)
+<html><title>400 Bad Request</title><body><h1>400 Bad Request</h1></body></html>

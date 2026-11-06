@@ -4,6 +4,7 @@
 #require 'digest/sha1'
 require 'securerandom'
 require 'signet/oauth_2/client'
+require_relative 'webapp'
 
 class Session
 
@@ -137,7 +138,7 @@ decoded_id_token
             email = client.decoded_id_token["email"]
             unless (!@users || @users.include?(email))
                 session.replace :state => :anonymous
-                throw "Authentication failed: #{r.message}"
+                raise WebApp::Forbidden, "Authentication failed: #{email} is not allowed"
             end
 
             session[:stime] = Time.now.to_i
@@ -148,7 +149,7 @@ decoded_id_token
             ctx.reply 302, %(Location: #{url})
             return
         else
-            throw "Invalid session state."
+            raise "Invalid session state."
         end
     end
 end

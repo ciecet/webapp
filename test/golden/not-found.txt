@@ -1,5 +1,6 @@
 GET /media/nope.txt
-status: 500
+status: 404
 content-type: text/html
+body-size: 76
 ---
-(5xx body omitted)
+<html><title>404 Not Found</title><body><h1>404 Not Found</h1></body></html>

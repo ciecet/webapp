@@ -82,7 +82,7 @@ class MediaBrowser
             end
         else
             unless ap.empty? || canread?(hostpath, user)
-                throw "Access denied for user:#{user}"
+                raise WebApp::Forbidden, "Access denied for user:#{user}"
             end
         end
 
@@ -97,7 +97,7 @@ class MediaBrowser
                 op = "browse"
             end
         end
-        raise "Invalid path" unless op
+        raise WebApp::NotFound, "Invalid path" unless op
 
         case op
         when "static"
@@ -124,7 +124,7 @@ class MediaBrowser
             ctx.stream WebApp::PipeBody.new(
                 "mpg123 -s --list - | lame -r --vbr-new #{lowopt} - -", input: list)
         when "ac"
-            throw "Unauthorized" unless invitee
+            raise WebApp::Forbidden, "Unauthorized" unless invitee
             dir = File.dirname(hostpath)+"/.cache/access/#{invitee}"
             file = dir+"/#{File.basename(hostpath)}"
             case ctx.queries['m']
@@ -136,7 +136,7 @@ class MediaBrowser
             end
             ctx.reply 200
         when "acdir"
-            throw "Unauthorized" unless invitee
+            raise WebApp::Forbidden, "Unauthorized" unless invitee
             dir = hostpath+"/.cache/access/#{invitee}"
             case ctx.queries['m']
             when "r"
@@ -350,7 +350,7 @@ class MediaBrowser
                 "Content-Type: text/html"
             ctx.io.puts out.string
         when "thumbnail"
-            throw "Invalid thumbnail path" unless File.file?(hostpath)
+            raise WebApp::NotFound, "Invalid thumbnail path" unless File.file?(hostpath)
             cachedir = File.dirname(hostpath)+"/.cache"
             thumbdir = cachedir+"/thumb"
             thumbfile = thumbdir+"/#{ap.last}"
@@ -406,7 +406,7 @@ class MediaBrowser
             # guess content-type and stream
             ctx.reply 302, %(Location: #{url})
         else
-            raise "Unknown operation:#{op}"
+            raise WebApp::BadRequest, "Unknown operation:#{op}"
         end
     end
 end
