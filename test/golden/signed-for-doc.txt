@@ -1,0 +1,6 @@
+GET /doc/nested.txt?exp=EXP&sig=SIG
+status: 302
+location: https://ciecet.net/doc/nested.txt
+set-cookie: sid=SID; Path=/; Max-Age=604800; HttpOnly; Secure
+body-size: 0
+---

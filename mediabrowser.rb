@@ -5,6 +5,7 @@ require 'stringio'
 require_relative 'util'
 require_relative 'webapp'
 require_relative 'textpager'
+require_relative 'signedlink'
 
 class MediaBrowser
 
@@ -45,6 +46,12 @@ class MediaBrowser
         }&u=#{user}','')"></input> )
     end
 
+    # href that opens path (decoded, no leading "/") without login, for
+    # players outside the browser (see signedlink.rb)
+    def signed_href path, op=nil
+        "/#{path.to_http}?#{SignedLink.query(path, op)}"
+    end
+
     def audioPlayer
         %{
             <script type="text/javascript">
@@ -81,7 +88,7 @@ class MediaBrowser
                 invitee = nil
             end
         else
-            unless ap.empty? || canread?(hostpath, user)
+            unless ap.empty? || ctx.vars['LINK_GRANTED'] || canread?(hostpath, user)
                 raise WebApp::Forbidden, "Access denied for user:#{user}"
             end
         end
@@ -150,7 +157,6 @@ class MediaBrowser
             end
             ctx.reply 302, %(Location: http://#{ctx.vars['HOST_ADDR']}/#{(bp+ap).join("/").to_http})
         when "browse"
-            sid = ctx.cookies['sid']
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>"
             out << ap.join(" / ").to_html
@@ -282,19 +288,19 @@ class MediaBrowser
 
             out << audioPlayer if mp3s.size > 0
             if mp3s.size > 1
-                p = (bp+ap).join("/").to_http
-                #out << %(<h3><a href="/#{p}?o=playlist">PlayAll</a>)
-                out << %(<h3><a href="/#{p}?o=playlist&sid=#{sid}" onclick="return playAudio(href);">PlayAll</a>)
-                out << %( (<a href="/#{p}?o=playlistlow&sid=#{sid}" onclick="return playAudio(href);">Low</a>)</h3>)
+                d = (bp+ap).join("/")
+                out << %(<h3><a href="#{signed_href(d, "playlist")}" onclick="return playAudio(href);">PlayAll</a>)
+                out << %( (<a href="#{signed_href(d, "playlistlow")}" onclick="return playAudio(href);">Low</a>)</h3>)
             end
 
             mp3s.each_index { |i|
                 e = mp3s[i]
-                p = (bp+ap+[e]).join("/").to_http
+                f = (bp+ap+[e]).join("/")
+                p = f.to_http
                 check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
-                out << %(#{check}<a href="/#{p}?sid=#{sid}" onclick="return playAudio(href);">#{e.to_html}</a>)
-                out << %( -- (<a href="/#{p}?o=playlistlow&sid=#{sid}" onclick="return playAudio(href);">low</a>))
-                out << %( (<a href="/#{p}?o=raw&sid=#{sid}">raw</a>))
+                out << %(#{check}<a href="#{signed_href(f)}" onclick="return playAudio(href);">#{e.to_html}</a>)
+                out << %( -- (<a href="#{signed_href(f, "playlistlow")}" onclick="return playAudio(href);">low</a>))
+                out << %( (<a href="#{signed_href(f, "raw")}">raw</a>))
                 out << %(<br>)
             }
 
@@ -332,7 +338,7 @@ class MediaBrowser
                 check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
                 out << "<tr>"
                 if e =~ /\.(mp4|avi|mkv)$/i
-                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="/#{p}?sid=#{sid}">#{check}#{e.to_html}</a></td>)
+                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="#{signed_href((bp+ap+[e]).join("/"))}">#{check}#{e.to_html}</a></td>)
                 else
                     out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="/#{p}">#{check}#{e.to_html}</a></td>)
                 end

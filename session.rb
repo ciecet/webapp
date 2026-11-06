@@ -7,6 +7,7 @@ require 'json'
 require 'fileutils'
 require 'signet/oauth_2/client'
 require_relative 'webapp'
+require_relative 'signedlink'
 
 class Session
 
@@ -63,7 +64,10 @@ class Session
         curl = %(https://#{ctx.vars['HOST_ADDR']}/#{
             (ctx.vars['BASE_PATH'] + ctx.vars['APP_PATH']).join("/").to_http})
 
-        sid = ctx.queries['sid'] || ctx.cookies['sid']
+        # a signed link opens its one path without login (see signedlink.rb)
+        return @app.call(ctx) if SignedLink.grant(ctx)
+
+        sid = ctx.cookies['sid']
         session = @@sessions[sid]
 
         # ensure session data

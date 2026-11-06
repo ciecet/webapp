@@ -52,3 +52,8 @@ STATE
 
     * sessions.json
         - login sessions
+    * link.key
+        - key for signed links (signedlink.rb): media links such as
+          movie.mp4?exp=..&sig=.. open that one file without login for
+          24 hours, e.g. in an external player. Created on first use;
+          deleting it invalidates every link handed out.

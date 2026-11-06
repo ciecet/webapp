@@ -18,10 +18,14 @@ module Capture
     KEEP_HEADERS = %w(content-type location set-cookie content-range
                       cache-control accept-ranges)
 
-    # [name, method, path, {cookie:, range:, body:, save_sid:, use_sid:, omit_body:}]
+    # [name, method, path, {cookie:, range:, body:, save_sid:, use_sid:, omit_body:, save_links:}]
+    # path may be a lambda (links, sid) -> path, using links saved from an
+    # earlier page (save_links: {name => /href="(...)"/}) or the saved sid.
     REQUESTS = [
         # browsing and access control (read-only)
-        ["media-root-admin",  "GET", "/media/", cookie: ADMIN],
+        ["media-root-admin",  "GET", "/media/", cookie: ADMIN, save_links: {
+            video: %r{href="(/media/video\.mp4\?[^"]*)"},
+            song_raw: %r{href="(/media/song1\.mp3\?o=raw&[^"]*)"} }],
         ["media-sub-admin",   "GET", "/media/sub", cookie: ADMIN],
         ["media-root-guest",  "GET", "/media/", cookie: GUEST],
         ["media-root-anon",   "GET", "/media/"],
@@ -47,6 +51,15 @@ module Capture
         ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
         ["playlist",          "GET", "/media/?o=playlist", cookie: ADMIN],
 
+        # signed links (no cookie), and tampered ones
+        ["signed-video",      "GET", ->(l, _) { l[:video] }],
+        ["signed-video-range", "GET", ->(l, _) { l[:video] }, range: "bytes=10-19"],
+        ["signed-mp3-raw",    "GET", ->(l, _) { l[:song_raw] }],
+        ["signed-other-op",   "GET", ->(l, _) { l[:video] + "&o=raw" }],
+        ["signed-other-file", "GET", ->(l, _) { l[:video].sub("video.mp4", "photo.jpg") }],
+        ["signed-later-exp",  "GET", ->(l, _) { l[:video].sub(/exp=(\d+)/) { "exp=#{$1.to_i + 3600}" } }],
+        ["signed-for-doc",    "GET", ->(l, _) { l[:video].sub("/media/video.mp4", "/doc/nested.txt") }],
+
         # errors
         ["not-found",         "GET", "/media/nope.txt", cookie: ADMIN],
         ["unknown-op",        "GET", "/media/hello%20world.txt?o=bogus", cookie: ADMIN],
@@ -62,6 +75,7 @@ module Capture
         ["session-anonymous", "GET", "/doc/", use_sid: true],
         ["session-trylogin",  "GET", "/doc/", use_sid: true],
         ["session-bad-state", "GET", "/doc/?code=x&state=forged", use_sid: true],
+        ["sid-in-query",      "GET", ->(_, sid) { "/doc/?sid=#{sid}" }],
 
         # request parsing
         ["echo-get",          "GET", "/echo/a/b?x=1&y=%ED%95%9C&z", cookie: "c=d; e=%41"],
@@ -84,9 +98,11 @@ module Capture
         FileUtils.mkdir_p outdir
         uri = URI(base)
         sid = nil
+        links = {}
         Net::HTTP.start(uri.host, uri.port) { |http|
             REQUESTS.each { |(name, method, path, opts)|
                 opts ||= {}
+                path = path.call(links, sid) if path.respond_to?(:call)
                 req = Net::HTTPGenericRequest.new(method, !!opts[:body], true, path)
                 req["Host"] = "ciecet.net"
                 req["Connection"] = "close"
@@ -98,6 +114,9 @@ module Capture
                     req.body = opts[:body]
                 end
                 res = http.request(req)
+                (opts[:save_links] || {}).each { |k, re|
+                    links[k] = res.body.to_s[re, 1] or raise "#{name}: no link #{k}"
+                }
                 if opts[:save_sid]
                     sid = res.get_fields("set-cookie").to_a.join[/sid=(\w+)/, 1]
                 end
@@ -126,7 +145,8 @@ module Capture
         else
             out << "sha256: #{Digest::SHA256.hexdigest(body)}\n"
         end
-        out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE")
+        out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE").
+            gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG")
     end
 
     def text? res, body

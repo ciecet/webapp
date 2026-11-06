@@ -1,0 +1,6 @@
+GET /doc/?sid=SID
+status: 302
+location: https://ciecet.net/doc
+set-cookie: sid=SID; Path=/; Max-Age=604800; HttpOnly; Secure
+body-size: 0
+---

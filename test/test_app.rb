@@ -16,6 +16,7 @@ module TestApp
         end
 
         def call ctx
+            return @app.call(ctx) if SignedLink.grant(ctx)    # as Session does
             user = ctx.cookies["testuser"]
             ctx.vars['SESSION_USER'] = user
             ctx.vars['SESSION_HTML'] = user ? "[#{user}]" : ""
