@@ -24,13 +24,19 @@ class TextPager
                 pi = @numPages - 1
             end
             content = nil
-            open(@filepath, "r") { |f|
+            open(@filepath, "rb") { |f|
                 if pi > 0
                     f.seek(pi * PAGE_SIZE)
                     f.gets
                 end
-                content = (f.read(PAGE_SIZE).force_encoding("UTF-8") +
-                        (f.gets || "")).to_html
+                raw = f.read(PAGE_SIZE).to_s + (f.gets || "")
+                content = raw.dup.force_encoding("UTF-8")
+                unless content.valid_encoding?
+                    # not UTF-8: assume legacy Korean (CP949/EUC-KR)
+                    content = raw.force_encoding("CP949").encode("UTF-8",
+                        invalid: :replace, undef: :replace)
+                end
+                content = content.to_html
             }
             ctx.reply 200, 
                 "Cache-Control: no-cache",

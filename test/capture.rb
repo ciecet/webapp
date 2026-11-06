@@ -38,6 +38,7 @@ module Capture
         ["textpager-p99",     "GET", "/media/big.txt?p=99", cookie: ADMIN],
         ["text-tricky",       "GET", "/media/a%26b%27s%20%3Cx%3E.txt?o=text", cookie: ADMIN],
         ["raw",               "GET", "/media/hello%20world.txt?o=raw", cookie: ADMIN],
+        ["textpager-cp949",   "GET", "/media/sub/deeper/cp949.txt?p=2", cookie: ADMIN],
         ["text-korean",       "GET", "/media/%ED%95%9C%EA%B8%80%20%ED%8C%8C%EC%9D%BC.txt?o=text", cookie: ADMIN],
 
         # static files, ranges, media
