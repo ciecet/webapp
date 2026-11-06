@@ -155,7 +155,7 @@ class MediaBrowser
             else
                 FileUtils.rm_rf(dir)
             end
-            ctx.reply 302, %(Location: http://#{ctx.vars['HOST_ADDR']}/#{(bp+ap).join("/").to_http})
+            ctx.reply 302, %(Location: /#{(bp+ap).join("/").to_http})
         when "browse"
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>"
@@ -386,15 +386,16 @@ class MediaBrowser
             out << audioPlayer
 
             url = File.read(hostpath).chomp
-            # TODO: Could be a security hole.
-            xml = REXML::Document.new(`curl -s '#{url}'`.force_encoding("ASCII-8BIT"))
+            # curl without a shell, so the URL can't run commands
+            feed = IO.popen(["curl", "-s", "--max-time", "30", url], "rb", &:read)
+            xml = REXML::Document.new(feed)
             REXML::XPath.each(xml.root, "//item") { |e|
                 l = []
                 REXML::XPath.each(e, 'title/text()|enclosure/@url') { |i|
                     l << i.value
                 }
                 next unless l.size == 2
-                out << %(<b>[EPISODE]</b> <a href="#{l[1]}" onclick="#{
+                out << %(<b>[EPISODE]</b> <a href="#{Rack::Utils.escape_html(l[1])}" onclick="#{
                     'return playAudio(href);' if l[1] =~ /\.mp3$/i
                 }">#{l[0].to_html}</a><br>)
             }
