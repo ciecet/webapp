@@ -1,0 +1,9 @@
+GET /media/hello%20world.txt?o=raw
+status: 200
+content-type: application/octet-stream
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 27
+---
+Hello, world.
+Second line.

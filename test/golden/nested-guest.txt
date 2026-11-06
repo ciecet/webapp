@@ -1,0 +1,8 @@
+GET /media/sub/nested.txt?o=text
+status: 200
+content-type: text/plain
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 7
+---
+nested

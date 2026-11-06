@@ -1,0 +1,5 @@
+GET /media/link.url
+status: 302
+location: https://example.com/stream
+body-size: 0
+---

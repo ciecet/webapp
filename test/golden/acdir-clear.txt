@@ -1,0 +1,5 @@
+GET /media/sub?o=acdir&m=
+status: 302
+location: http://ciecet.net/media/sub
+body-size: 0
+---

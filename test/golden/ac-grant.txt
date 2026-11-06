@@ -1,0 +1,4 @@
+GET /media/private/secret.txt?a=1&o=ac&m=r
+status: 200
+body-size: 0
+---

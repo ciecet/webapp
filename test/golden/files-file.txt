@@ -1,0 +1,9 @@
+GET /files/hello%20world.txt
+status: 200
+content-type: text/plain
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 27
+---
+Hello, world.
+Second line.

@@ -1,0 +1,5 @@
+GET /media/private/secret.txt
+status: 500
+content-type: text/html
+---
+(5xx body omitted)

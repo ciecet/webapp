@@ -1,0 +1,6 @@
+GET /files/sub
+status: 200
+content-type: text/html
+body-size: 245
+---
+<html><head><title>files/sub</title></head><body><a href="/files">(Parent Directory)</a><br/><a href="/files/sub/.cache">.cache</a><br/><a href="/files/sub/deeper">deeper</a><br/><a href="/files/sub/nested.txt">nested.txt</a><br/></body></html>

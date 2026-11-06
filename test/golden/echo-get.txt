@@ -1,0 +1,12 @@
+GET /echo/a/b?x=1&y=%ED%95%9C&z
+status: 200
+content-type: text/plain
+body-size: 151
+---
+method=GET
+content=nil
+queries={"x" => "1", "y" => "한"}
+cookies={"c" => "d", "e" => "A"}
+app_path=["a", "b"]
+base_path=["echo"]
+host_addr=ciecet.net

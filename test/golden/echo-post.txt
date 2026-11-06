@@ -1,0 +1,12 @@
+POST /echo/p
+status: 200
+content-type: text/plain
+body-size: 115
+---
+method=POST
+content="hello=world&n=1"
+queries={}
+cookies={}
+app_path=["p"]
+base_path=["echo"]
+host_addr=ciecet.net

@@ -1,0 +1,8 @@
+GET /media/song1.mp3
+status: 200
+content-type: audio/mpeg
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 2924
+---
+sha256: be856da0128ae1a4ed06c288436da56632be35f44c1792b9eddedeec28e98432

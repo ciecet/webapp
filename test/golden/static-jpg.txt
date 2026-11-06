@@ -1,0 +1,8 @@
+GET /media/photo.jpg
+status: 200
+content-type: image/jpeg
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 303
+---
+sha256: 247f8b7a1c2a1d49af8a88ac8cec468537f24c5bde5eb6eb39fd76f599bb1ebb

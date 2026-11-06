@@ -1,0 +1,78 @@
+# Builds a throwaway media tree for the golden tests.
+#
+#   Fixtures.build(dir)  -> creates dir/media (+ dir/feed.xml for the podcast)
+#
+# Every run starts from a fresh tree because some requests (thumbnails,
+# access-control changes) write into it.
+require 'fileutils'
+
+module Fixtures
+    ADMIN = "admin@example.com"
+    GUEST = "guest@example.com"
+
+    module_function
+
+    def build dir
+        media = File.join(dir, "media")
+        FileUtils.mkdir_p media
+
+        w = ->(rel, data) {
+            path = File.join(media, rel)
+            FileUtils.mkdir_p File.dirname(path)
+            File.binwrite(path, data)
+        }
+
+        w.("hello world.txt", "Hello, world.\nSecond line.\n")
+        w.("a&b's <x>.txt", "tricky name\n")
+        w.("한글 파일.txt", "한글 내용입니다.\n")
+        w.(".hidden.txt", "dotfile\n")
+        w.("big.txt", (1..400).map { |i| "line #{i}: 가나다라 abcdefghij\n" }.join)
+        w.("video.mp4", "0123456789" * 10)
+        w.("link.url", "https://example.com/stream\n")
+        w.("feed.pod", "file://#{File.join(dir, "feed.xml")}\n")
+        w.("sub/nested.txt", "nested\n")
+        w.("sub/deeper/deep.txt", "deep\n")
+        w.("private/secret.txt", "secret\n")
+        FileUtils.mkdir_p File.join(media, ".hidden_dir")
+
+        sh "magick", "-size", "40x30", "xc:red", File.join(media, "photo.jpg")
+        sh "magick", "-size", "20x20", "xc:blue", File.join(media, "pic two.png")
+        2.times { |i| mp3 File.join(media, "song#{i + 1}.mp3") }
+
+        # access control: <dir>/.cache/access/<user>/<entry>
+        grant = ->(rel_dir, user, entry) {
+            d = File.join(media, rel_dir, ".cache/access", user)
+            FileUtils.mkdir_p d
+            File.write(File.join(d, entry), "")
+        }
+        grant.(".", GUEST, "sub")
+        grant.(".", GUEST, "hello world.txt")
+        grant.(".", "anyone", "link.url")
+        grant.("sub", GUEST, "nested.txt")
+
+        File.write(File.join(dir, "feed.xml"), <<~XML)
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0"><channel><title>Test feed</title>
+              <item><title>Episode 1</title>
+                <enclosure url="https://example.com/ep1.mp3" type="audio/mpeg"/></item>
+              <item><title>Episode &lt;2&gt; &amp; more</title>
+                <enclosure url="https://example.com/ep2.mp3?a=1&amp;b=&quot;x&quot;" type="audio/mpeg"/></item>
+              <item><title>No enclosure</title></item>
+            </channel></rss>
+        XML
+
+        media
+    end
+
+    def sh *cmd
+        system(*cmd) or raise "failed: #{cmd.join(" ")}"
+    end
+
+    # 0.3s of silence, deterministic
+    def mp3 path
+        IO.popen(["lame", "--quiet", "-r", "-s", "44.1", "-m", "m",
+                  "--bitwidth", "16", "--signed", "--little-endian",
+                  "-", path], "wb") { |io| io.write("\0" * 26460) }
+        raise "lame failed" unless $?.success?
+    end
+end

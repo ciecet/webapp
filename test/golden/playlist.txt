@@ -1,0 +1,7 @@
+GET /media/?o=playlist
+status: 200
+content-type: audio/mpeg
+cache-control: no-cache
+body-size: 1352
+---
+sha256: 728dc06b7e159bea73615886160207af9fbe1ef0c5e8e9298196c9596bcdb0ad

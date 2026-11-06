@@ -1,0 +1,8 @@
+GET /media/%ED%95%9C%EA%B8%80%20%ED%8C%8C%EC%9D%BC.txt?o=text
+status: 200
+content-type: text/plain
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 24
+---
+한글 내용입니다.

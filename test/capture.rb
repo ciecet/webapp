@@ -1,0 +1,134 @@
+# Sends the golden request list to a running server and writes one
+# normalized response file per request.
+#
+#   Capture.run("http://127.0.0.1:18080", outdir)
+#
+# Only headers the application controls are kept. Bodies of 5xx responses
+# are dropped because they carry backtraces, and binary bodies are reduced
+# to size + sha256.
+require 'net/http'
+require 'digest'
+require 'fileutils'
+require_relative 'fixtures'
+
+module Capture
+    ADMIN = "testuser=#{Fixtures::ADMIN}"
+    GUEST = "testuser=#{Fixtures::GUEST}"
+    INVITE = "#{ADMIN}; invitee=#{Fixtures::GUEST}"
+    KEEP_HEADERS = %w(content-type location set-cookie content-range
+                      cache-control accept-ranges)
+
+    # [name, method, path, {cookie:, range:, body:, save_sid:, use_sid:, omit_body:}]
+    REQUESTS = [
+        # browsing and access control (read-only)
+        ["media-root-admin",  "GET", "/media/", cookie: ADMIN],
+        ["media-sub-admin",   "GET", "/media/sub", cookie: ADMIN],
+        ["media-root-guest",  "GET", "/media/", cookie: GUEST],
+        ["media-root-anon",   "GET", "/media/"],
+        ["private-denied",    "GET", "/media/private/secret.txt", cookie: GUEST],
+        ["nested-guest",      "GET", "/media/sub/nested.txt?o=text", cookie: GUEST],
+
+        # text files
+        ["textpager-html",    "GET", "/media/hello%20world.txt", cookie: ADMIN],
+        ["textpager-page2",   "GET", "/media/big.txt?p=2", cookie: ADMIN],
+        ["textpager-p99",     "GET", "/media/big.txt?p=99", cookie: ADMIN],
+        ["text-tricky",       "GET", "/media/a%26b%27s%20%3Cx%3E.txt?o=text", cookie: ADMIN],
+        ["raw",               "GET", "/media/hello%20world.txt?o=raw", cookie: ADMIN],
+        ["text-korean",       "GET", "/media/%ED%95%9C%EA%B8%80%20%ED%8C%8C%EC%9D%BC.txt?o=text", cookie: ADMIN],
+
+        # static files, ranges, media
+        ["static-mp4",        "GET", "/media/video.mp4", cookie: ADMIN],
+        ["range-mp4",         "GET", "/media/video.mp4", cookie: ADMIN, range: "bytes=10-19"],
+        ["range-open",        "GET", "/media/video.mp4", cookie: ADMIN, range: "bytes=90-"],
+        ["static-mp3",        "GET", "/media/song1.mp3", cookie: ADMIN],
+        ["thumbnail",         "GET", "/media/photo.jpg?o=thumbnail", cookie: ADMIN],
+        ["static-jpg",        "GET", "/media/photo.jpg", cookie: ADMIN],
+        ["url-redirect",      "GET", "/media/link.url", cookie: ADMIN],
+        ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
+        ["playlist",          "GET", "/media/?o=playlist", cookie: ADMIN],
+
+        # errors
+        ["not-found",         "GET", "/media/nope.txt", cookie: ADMIN],
+        ["unknown-op",        "GET", "/media/hello%20world.txt?o=bogus", cookie: ADMIN],
+        ["no-app",            "GET", "/nowhere"],
+
+        # WebApp::Dir
+        ["files-root",        "GET", "/files/"],
+        ["files-sub",         "GET", "/files/sub"],
+        ["files-file",        "GET", "/files/hello%20world.txt"],
+
+        # Session redirect flow, up to the Google hand-off
+        ["session-new",       "GET", "/doc/", save_sid: true],
+        ["session-anonymous", "GET", "/doc/", use_sid: true],
+        ["session-trylogin",  "GET", "/doc/", use_sid: true],
+
+        # request parsing
+        ["echo-get",          "GET", "/echo/a/b?x=1&y=%ED%95%9C&z", cookie: "c=d; e=%41"],
+        ["echo-post",         "POST", "/echo/p", body: "hello=world&n=1"],
+        ["dump",              "GET", "/dump/x?q=1", cookie: "c=d", omit_body: true],
+
+        # access-control changes (these mutate the fixture tree)
+        ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
+        ["ac-grant",          "GET", "/media/private/secret.txt?a=1&o=ac&m=r", cookie: INVITE],
+        ["private-granted",   "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
+        ["acdir-clear",       "GET", "/media/sub?o=acdir&m=", cookie: INVITE],
+        ["sub-after-clear",   "GET", "/media/sub", cookie: GUEST],
+    ]
+
+    module_function
+
+    def run base, outdir
+        FileUtils.mkdir_p outdir
+        uri = URI(base)
+        sid = nil
+        Net::HTTP.start(uri.host, uri.port) { |http|
+            REQUESTS.each { |(name, method, path, opts)|
+                opts ||= {}
+                req = Net::HTTPGenericRequest.new(method, !!opts[:body], true, path)
+                req["Host"] = "ciecet.net"
+                req["Connection"] = "close"
+                cookie = [opts[:cookie], (opts[:use_sid] && sid && "sid=#{sid}")].compact
+                req["Cookie"] = cookie.join("; ") unless cookie.empty?
+                req["Range"] = opts[:range] if opts[:range]
+                if opts[:body]
+                    req["Content-Type"] = "application/x-www-form-urlencoded"
+                    req.body = opts[:body]
+                end
+                res = http.request(req)
+                if opts[:save_sid]
+                    sid = res.get_fields("set-cookie").to_a.join[/sid=(\w+)/, 1]
+                end
+                File.write(File.join(outdir, "#{name}.txt"),
+                    render(method, path, opts, res))
+            }
+        }
+    end
+
+    def render method, path, opts, res
+        out = +"#{method} #{path}\n"
+        out << "range: #{opts[:range]}\n" if opts[:range]
+        out << "status: #{res.code}\n"
+        KEEP_HEADERS.each { |h|
+            res.get_fields(h).to_a.each { |v| out << "#{h}: #{v}\n" }
+        }
+        body = (res.body || "").b
+        out << "body-size: #{body.bytesize}\n" unless opts[:omit_body] || res.code.start_with?("5")
+        out << "---\n"
+        if res.code.start_with?("5")
+            out << "(5xx body omitted)\n"
+        elsif opts[:omit_body]
+            out << "(body omitted)\n"
+        elsif text?(res, body)
+            out << body.force_encoding("UTF-8")
+        else
+            out << "sha256: #{Digest::SHA256.hexdigest(body)}\n"
+        end
+        out.gsub(/sid=\h{40}/, "sid=SID")
+    end
+
+    def text? res, body
+        type = res["content-type"].to_s
+        return false if type =~ %r{^(audio|video|image)/}
+        body.dup.force_encoding("UTF-8").valid_encoding?
+    end
+end

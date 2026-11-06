@@ -1,0 +1,7 @@
+GET /media/feed.pod
+status: 200
+content-type: text/html
+cache-control: no-cache
+body-size: 1027
+---
+<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><title>feed.pod</title></head><body style="font-size:150%;"><h2><a href="/media">HOME</a> / <a href="/media/feed.pod">feed.pod</a></h2> <script type="text/javascript"> function playAudio(url) { p = document.getElementById("audioframe"); ihtml = '<audio id="audioplayer" style="width:100%;" controls="controls" preload="auto" autoplay="autoplay" src="'+url+'"></audio>'; p.innerHTML = ihtml; p.style.visibility = "visible"; p = document.getElementById("audioplayer"); p.play(); return false; } </script> <div style="z-index:9998;visibility:hidden;background-color:rgba(255,255,255,0.7);position:fixed;bottom:2%;left:2%;right:2%;overflow:hidden;" id="audioframe"></div> <b>[EPISODE]</b> <a href="https://example.com/ep1.mp3" onclick="return playAudio(href);">Episode&nbsp;1</a><br><b>[EPISODE]</b> <a href="https://example.com/ep2.mp3?a=1&b="x"" onclick="">Episode&nbsp;&lt;2&gt;&nbsp;&amp;&nbsp;more</a><br><br/><br/></body></html>

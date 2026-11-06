@@ -1,0 +1,5 @@
+GET /dump/x?q=1
+status: 200
+content-type: text/html
+---
+(body omitted)

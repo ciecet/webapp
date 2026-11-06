@@ -1,0 +1,129 @@
+GET /media/hello%20world.txt
+status: 200
+content-type: text/html
+cache-control: no-cache
+body-size: 4429
+---
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta http-equiv='content-type' content='text/html; charset=UTF-8' />
+        <meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/>
+        <title>hello&nbsp;world.txt (/1)</title>
+        <style type="text/css">
+            .btn {
+                position:fixed;
+                background-color:rgba(255,255,0,0.4);
+                font-size:230%;
+                -moz-border-radius: 15px;
+                -webkit-border-radius: 15px;
+                -khtml-border-radius: 15px;
+                border-radius: 15px;
+                padding: 4px 8px 4px 8px;
+            }
+        </style>
+    </head>
+    <body>
+
+        <div id="content" style="font-size:110%;"></div>
+
+        <div id="prevBtn" class="btn" style="left:5%;bottom:5%;">&lt;&lt;</div>
+        <div style="position:fixed;left:25%;bottom:5%;width:50%;" align="center">
+        <div onclick="jumpPage()" id="pageControl" class="btn" style="position:relative;display:inline;"></div>
+        </div>
+        <div id="nextBtn" class="btn" style="right:5%;bottom:5%;">&gt;&gt;</div>
+
+        <script>
+            var content = document.getElementById("content")
+            var pageControl = document.getElementById("pageControl")
+            var pages = []
+            var xhr, currentPage
+
+            var loadPage = function (pg, cb) {
+                var page = pages[pg]
+                if (page) {
+                    cb(page)
+                    return
+                }
+
+                if (xhr) return
+                xhr = new XMLHttpRequest()
+                xhr.open("GET", "?p="+pg)
+                xhr.onreadystatechange = function () {
+                    var req = xhr
+                    if (req.readyState != 4) return;
+                    xhr = undefined
+                    if (req.status == 200) {
+                        page = req.responseText
+                        pages[pg] = page
+                        cb(page)
+                        return
+                    }
+                    cb("Failed to load page")
+                }
+                xhr.send()
+            }
+            var updatePage = function () {
+                var pg = currentPage
+                loadPage(pg, function(txt) {
+                    if (pg !== currentPage) {
+                        updatePage()
+                        return
+                    }
+                    content.innerHTML = txt + "<br/><br/><br/><br/>"
+                    window.scrollTo(0,0)
+                })
+            }
+            var showPage = function (pg) {
+                if (pg === currentPage) return
+                currentPage = pg
+                pageControl.innerHTML = currentPage
+
+                // patch for iphone
+                pageControl.style.display = "none"
+                setTimeout(function() {
+                    pageControl.style.display = "inline"
+                }, 0)
+
+                updatePage()
+            }
+            var jumpPage = function () {
+                pg = parseInt(prompt("Page Number between 1~1"))
+                if (pg > 0 && pg <= lastPage) {
+                    showPage(pg)
+                }
+            }
+            var prevPage = function (e) {
+                if (currentPage > 1) {
+                    showPage(currentPage - 1)
+                }
+                if (e) {
+                    e.preventDefault()
+                }
+            }
+            var nextPage = function (e) {
+                if (currentPage < lastPage) {
+                    showPage(currentPage + 1)
+                }
+                if (e) {
+                    e.preventDefault()
+                }
+            }
+            window.addEventListener("keydown", function (e) {
+                if (e.keyIdentifier === "Left") {
+                    prevPage()
+                } else if (e.keyIdentifier === "Right") {
+                    nextPage()
+                }
+            }, true)
+            var prevBtn = document.getElementById("prevBtn")
+            prevBtn.addEventListener("click", prevPage, true)
+            prevBtn.addEventListener("touchstart", prevPage, true)
+            var nextBtn = document.getElementById("nextBtn")
+            nextBtn.addEventListener("click", nextPage, true)
+            nextBtn.addEventListener("touchstart", nextPage, true)
+            var lastPage = 1
+            showPage(1)
+        </script>
+
+    </body>

@@ -1,0 +1,8 @@
+GET /media/a%26b%27s%20%3Cx%3E.txt?o=text
+status: 200
+content-type: text/plain
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 12
+---
+tricky name

@@ -1,0 +1,8 @@
+GET /media/video.mp4
+status: 200
+content-type: video/mp4
+cache-control: no-cache
+accept-ranges: bytes
+body-size: 100
+---
+sha256: 9cfe7faff7054298ca87557e15a10262de8d3eee77827417fbdfea1c41b9ec23
