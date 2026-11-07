@@ -363,9 +363,20 @@ class MediaBrowser
 
             unless File.file?(thumbfile)
                 FileUtils.mkdir_p(thumbdir)
+                # one convert at a time per directory
                 open(cachedir+"/lock", "w") { |f|
                     f.flock(File::LOCK_EX)
-                    system("convert", "-resize", "128x128", hostpath, thumbfile)
+                    # another request may have made it while we waited
+                    unless File.file?(thumbfile)
+                        # write aside and rename, so nobody serves a half-written
+                        # file (keeps the extension: convert picks the format by it)
+                        tmp = "#{thumbdir}/.tmp-#{ap.last}"
+                        if system("convert", "-resize", "128x128", hostpath, tmp)
+                            File.rename(tmp, thumbfile)
+                        else
+                            File.unlink(tmp) rescue nil
+                        end
+                    end
                 }
             end
 
