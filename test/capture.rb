@@ -142,7 +142,9 @@ module Capture
         out << "if-modified-since: #{opts[:ims]}\n" if opts[:ims]
         out << "status: #{res.code}\n"
         KEEP_HEADERS.each { |h|
-            res.get_fields(h).to_a.each { |v| out << "#{h}: #{v}\n" }
+            # identical repeats count once: nginx adds its own Accept-Ranges
+            # to files it sends for us (X-Accel-Redirect)
+            res.get_fields(h).to_a.uniq.each { |v| out << "#{h}: #{v}\n" }
         }
         body = (res.body || "").b
         out << "body-size: #{body.bytesize}\n" unless opts[:omit_body] || res.code.start_with?("5")

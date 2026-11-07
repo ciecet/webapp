@@ -12,7 +12,7 @@ USAGE
 
 TESTS
 
-    ruby test/golden.rb [puma|fastcgi|scgi|http ...]
+    ruby test/golden.rb [puma|sendfile|fastcgi|scgi|http ...]
 
     Serves a test app on a fixture media tree behind a private nginx
     (no root needed) and compares the responses with test/golden/.

@@ -34,6 +34,9 @@ map = WebApp::AppMap.new(
 )
 app = WebApp::RackApp.new(map)
 app = Rack::ConditionalGet.new(app)     # 304 when a file hasn't changed
+# Let nginx send whole files (X-Accel-Redirect). Needs the nginx config in
+# handlers.rb and read access for nginx's user to the media tree.
+# app = Rack::Sendfile.new(app, "x-accel-redirect")
 
 $stdout.sync = true
 

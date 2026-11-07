@@ -6,8 +6,9 @@
 #   ruby test/golden.rb --update SERVER       # rewrite test/golden/ from SERVER
 #   ruby test/golden.rb --keep ...            # keep the temp dirs for inspection
 #
-# SERVER is puma, fastcgi, scgi or http (default: all). Every server must
-# produce the same responses. The app runs under Rack::Lint.
+# SERVER is puma, sendfile (Puma with nginx sending whole files), fastcgi,
+# scgi or http (default: all). Every one must produce the same responses.
+# The app runs under Rack::Lint.
 #
 # Needs nginx, magick/convert, lame and mpg123. No root: nginx runs as the
 # current user on 127.0.0.1:18080 and forwards to the app on :19000.
@@ -22,7 +23,7 @@ module Golden
     GOLDEN = File.join(TEST, "golden")
     FRONT_PORT = 18080
     APP_PORT = 19000
-    SERVERS = %w(puma fastcgi scgi http)
+    SERVERS = %w(puma sendfile fastcgi scgi http)
 
     module_function
 
@@ -43,7 +44,7 @@ module Golden
         begin
             media = Fixtures.build(tmp)
             pids << spawn_app(tmp, media, server)
-            pids << spawn_nginx(tmp, server)
+            pids << spawn_nginx(tmp, server, media)
             wait_port APP_PORT
             wait_port FRONT_PORT
             out = File.join(tmp, "out")
@@ -78,7 +79,7 @@ module Golden
                       out: File.join(tmp, "app.log"), err: [:child, :out])
     end
 
-    def spawn_nginx tmp, server
+    def spawn_nginx tmp, server, media
         upstream = "127.0.0.1:#{APP_PORT}"
         location = case server
         when "fastcgi"
@@ -87,7 +88,8 @@ module Golden
             "include #{TEST}/nginx/scgi_params; scgi_pass #{upstream};"
         else
             "proxy_pass http://#{upstream}; proxy_set_header Host $host; " \
-            "proxy_set_header X-Forwarded-Proto https;"
+            "proxy_set_header X-Forwarded-Proto https;" +
+            (server == "sendfile" ? " proxy_set_header X-Accel-Mapping #{media}/=/_media/;" : "")
         end
 
         dir = File.join(tmp, "nginx")
@@ -109,6 +111,7 @@ module Golden
                     listen 127.0.0.1:#{FRONT_PORT};
                     server_name ciecet.net;
                     location / { #{location} }
+                    location /_media/ { internal; alias #{media}/; }
                 }
             }
         CONF

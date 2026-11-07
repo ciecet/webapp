@@ -16,6 +16,10 @@ require 'rack'
 #   Puma, HTTP: location / { proxy_pass http://127.0.0.1:9000;
 #                            proxy_set_header Host $host;
 #                            proxy_set_header X-Forwarded-Proto $scheme; }
+#   With Rack::Sendfile (run.rb), add to that location
+#                            proxy_set_header X-Accel-Mapping /home/ciecet/media/=/_media/;
+#               and next to it
+#               location /_media/ { internal; alias /home/ciecet/media/; }
 #   FastCGI:    location / { include fastcgi_params; fastcgi_pass 127.0.0.1:9000; }
 #   SCGI:       location / { include scgi_params; scgi_pass 127.0.0.1:9000; }
 module WebApp
