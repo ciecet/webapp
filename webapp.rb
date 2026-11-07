@@ -47,22 +47,15 @@ class Context
         @status = nil
         @headers = {}
         @body = nil
-        @queries = {}
-        @cookies = {}
         @vars = {}
 
-        (env["QUERY_STRING"] || "").split("&").each { |kv|
-            (k,v) = kv.split("=",2)
-            @queries[k] = v.from_http if v
-        }
+        # name => string; the last one wins, names without "=" are left out
+        @queries = Rack::Utils.parse_query(env["QUERY_STRING"].to_s).
+            transform_values { |v| v.is_a?(Array) ? v.last : v }.compact
+        @cookies = Rack::Request.new(env).cookies
 
-        (env["HTTP_COOKIE"] || "").split("; ").each { |kv|
-            (k,v) = kv.split("=",2)
-            @cookies[k] = v.from_http if v
-        }
-
-        path = env['SCRIPT_NAME'].to_s + env['PATH_INFO'].to_s
-        @vars['APP_PATH'] = path.from_http.split("/") - ["", ".", ".."]
+        path = Rack::Utils.unescape_path(env['SCRIPT_NAME'].to_s + env['PATH_INFO'].to_s)
+        @vars['APP_PATH'] = path.force_encoding("UTF-8").split("/") - ["", ".", ".."]
         @vars['BASE_PATH'] = []
         @vars['HOST_ADDR'] = env['HTTP_HOST'] || env['SERVER_NAME']   # Host only, as before
     end
@@ -112,7 +105,11 @@ class RackApp
     end
 
     def call env
-        ctx = Context.new(env)
+        ctx = begin
+            Context.new(env)
+        rescue ArgumentError => e       # malformed %-encoding in the query
+            raise BadRequest, e.message
+        end
         @app.call ctx
         ctx.rack_response
     rescue HTTPError => e

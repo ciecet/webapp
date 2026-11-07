@@ -1,0 +1,12 @@
+GET /echo/q?q=a+b&tag=1&tag=2
+status: 200
+content-type: text/plain
+body-size: 126
+---
+method=GET
+content=nil
+queries={"q" => "a b", "tag" => "2"}
+cookies={}
+app_path=["q"]
+base_path=["echo"]
+host_addr=ciecet.net

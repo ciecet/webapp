@@ -40,8 +40,4 @@ class String
     def to_http()
         self.force_encoding("ASCII-8BIT").gsub(HTTP_ESCAPE_CHARS) { |c| "%%%02x"%c.ord}
     end
-
-    def from_http()
-        self.gsub(/%([0-9a-fA-F]{2})/) { |c| $1.hex.chr }.force_encoding("utf-8")
-    end
 end

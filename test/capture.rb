@@ -85,6 +85,8 @@ module Capture
         # request parsing
         ["echo-get",          "GET", "/echo/a/b?x=1&y=%ED%95%9C&z", cookie: "c=d; e=%41"],
         ["echo-post",         "POST", "/echo/p", body: "hello=world&n=1"],
+        ["echo-plus",         "GET", "/echo/q?q=a+b&tag=1&tag=2"],
+        ["bad-query",         "GET", "/echo/q?bad=%zz"],
         ["dump",              "GET", "/dump/x?q=1", cookie: "c=d", omit_body: true],
         ["cgi-get",           "GET", "/cgi/extra/path?q=1"],
         ["cgi-post",          "POST", "/cgi", body: "a=b"],
