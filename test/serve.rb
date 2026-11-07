@@ -8,7 +8,7 @@ require_relative 'test_app'
 
 $stdout.sync = true
 $stderr.sync = true
-app = Rack::Lint.new(WebApp::RackApp.new(TestApp.build(ARGV[0])))
+app = Rack::Lint.new(Rack::ConditionalGet.new(WebApp::RackApp.new(TestApp.build(ARGV[0]))))
 port = Integer(ARGV[2])
 
 case ARGV[1]

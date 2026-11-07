@@ -18,7 +18,7 @@ module Capture
     KEEP_HEADERS = %w(content-type location set-cookie content-range
                       cache-control accept-ranges last-modified)
 
-    # [name, method, path, {cookie:, range:, body:, save_sid:, use_sid:, omit_body:, save_links:}]
+    # [name, method, path, {cookie:, range:, ims:, body:, save_sid:, use_sid:, omit_body:, save_links:}]
     # path may be a lambda (links, sid) -> path, using links saved from an
     # earlier page (save_links: {name => /href="(...)"/}) or the saved sid.
     REQUESTS = [
@@ -51,6 +51,8 @@ module Capture
         ["range-multi",       "GET", "/media/video.mp4", cookie: ADMIN, range: "bytes=0-1,5-6"],
         ["static-mp3",        "GET", "/media/song1.mp3", cookie: ADMIN],
         ["thumbnail",         "GET", "/media/photo.jpg?o=thumbnail", cookie: ADMIN],
+        ["thumbnail-unchanged", "GET", "/media/photo.jpg?o=thumbnail", cookie: ADMIN, ims: "Fri, 01 Jan 2100 00:00:00 GMT"],
+        ["static-changed",    "GET", "/media/video.mp4", cookie: ADMIN, ims: "Sat, 01 Jan 2000 00:00:00 GMT"],
         ["static-jpg",        "GET", "/media/photo.jpg", cookie: ADMIN],
         ["url-redirect",      "GET", "/media/link.url", cookie: ADMIN],
         ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
@@ -116,6 +118,7 @@ module Capture
                 cookie = [opts[:cookie], (opts[:use_sid] && sid && "sid=#{sid}")].compact
                 req["Cookie"] = cookie.join("; ") unless cookie.empty?
                 req["Range"] = opts[:range] if opts[:range]
+                req["If-Modified-Since"] = opts[:ims] if opts[:ims]
                 if opts[:body]
                     req["Content-Type"] = "application/x-www-form-urlencoded"
                     req.body = opts[:body]
@@ -136,6 +139,7 @@ module Capture
     def render method, path, opts, res
         out = +"#{method} #{path}\n"
         out << "range: #{opts[:range]}\n" if opts[:range]
+        out << "if-modified-since: #{opts[:ims]}\n" if opts[:ims]
         out << "status: #{res.code}\n"
         KEEP_HEADERS.each { |h|
             res.get_fields(h).to_a.each { |v| out << "#{h}: #{v}\n" }

@@ -1,0 +1,8 @@
+GET /media/photo.jpg?o=thumbnail
+if-modified-since: Fri, 01 Jan 2100 00:00:00 GMT
+status: 304
+cache-control: no-cache
+accept-ranges: bytes
+last-modified: <date>
+body-size: 0
+---

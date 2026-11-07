@@ -33,6 +33,7 @@ map = WebApp::AppMap.new(
     # "/sendkin" => SendKin.new,
 )
 app = WebApp::RackApp.new(map)
+app = Rack::ConditionalGet.new(app)     # 304 when a file hasn't changed
 
 $stdout.sync = true
 
