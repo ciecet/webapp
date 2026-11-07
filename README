@@ -4,6 +4,7 @@ USAGE
                 path, and which server runs it (Puma on 127.0.0.1:9000).
                 (Un)comment lines to connect a feature or switch servers.
     run2.rb     example of a second instance with its own map (SCGI).
+    COMPONENTS.md  how to write a component: the ctx API, shared keys, helpers.
 
     Applications are objects with call(ctx); see webapp.rb.
     WebApp::RackApp.new(app) makes a Rack application of one, so it runs

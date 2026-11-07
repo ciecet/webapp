@@ -1,0 +1,100 @@
+# Writing a component
+
+A component is any object with `call(ctx)`. One `ctx` is made per request.
+Put the component in its own file, then wire it up in `run.rb`.
+
+```ruby
+# hello.rb
+class Hello
+    def call ctx
+        name = ctx.queries["name"] || "world"
+        ctx.reply 200, "Content-Type: text/html"
+        ctx.io.puts "<p>hello #{name.to_html}</p>"
+    end
+end
+
+# run.rb
+require_relative 'hello'
+map = WebApp::AppMap.new(
+    ...
+    "/hello" => Hello.new,                       # /hello/... → Hello
+    "/secret" => Session.new(Hello.new, users),  # same, login required
+)
+```
+
+## Request
+
+| | |
+|---|---|
+| `ctx.queries` | `{name => String}`. `+` is a space; the last value wins; names without `=` are left out |
+| `ctx.cookies` | `{name => String}` |
+| `ctx.content` | POST body (String), or nil |
+| `ctx.env` | the Rack env (`REQUEST_METHOD`, `HTTP_*` headers, ...) |
+| `ctx.vars['APP_PATH']` | path below the mount point, decoded, as segments: `/hello/a/b` → `["a", "b"]`. `..` is removed |
+| `ctx.vars['BASE_PATH']` | the mount point: `["hello"]` |
+| `ctx.vars['HOST_ADDR']` | the Host header, e.g. `ciecet.net` |
+
+## Response
+
+Call `ctx.reply status, "Name: value", ...` **once**. Then give the body
+in **one** of two ways:
+
+- `ctx.io.write` / `ctx.io.puts`. The output is buffered and Content-Length is set for you.
+- `ctx.stream body`. Use this for large or open-ended output. `body` responds to
+  `each` (yielding Strings) and may respond to `close`.
+
+There are no guards: a second `reply` merges into the first, and `stream`
+discards what was written to `io`. Returning without `reply` gives a 500.
+Hop-by-hop headers (Connection, Keep-Alive, Transfer-Encoding) are dropped.
+
+Ready-made bodies and responders:
+
+| | |
+|---|---|
+| `WebApp::File.new(path, type = nil).call(ctx)` | send a file: Range, Last-Modified/304, type guessed unless given; 404 if missing |
+| `WebApp::PipeBody.new(cmd, input: nil, env: {})` | stream a shell command's stdout, with `input` fed to its stdin; killed if the client goes away |
+
+## Errors
+
+`raise WebApp::BadRequest / Forbidden / NotFound, "message"` answers with a
+400/403/404 page. Any other exception answers with a 500 page. The message
+and the backtrace go to the log only.
+
+## Shared keys in `ctx.vars`
+
+Set by wrappers. Read them; write only the keys your own component owns.
+
+| key | set by | meaning |
+|---|---|---|
+| `SESSION_USER` | `Session` | logged-in e-mail; unset when anonymous |
+| `SESSION_HTML` | `Session` | login/logout link to put on pages |
+| `LINK_GRANTED` | `SignedLink.grant` (called by `Session`) | the request carries a valid signed link for exactly this path and `o=`; skip your own access checks |
+
+## Building blocks
+
+| | |
+|---|---|
+| `WebApp::AppMap.new("/a" => app, ...)` | route by leading path segments; moves the matched part from APP_PATH to BASE_PATH |
+| `Session.new(app, users = nil)` | Google login. With `users`, only those e-mails get in; without, anonymous visitors pass through |
+| `SignedLink.query(path, op = nil)` | `"o=..&exp=..&sig=.."`: a link that opens `path` (decoded, no leading `/`) without login for 24h |
+| `WebApp.state_dir` | private directory for state that must survive restarts |
+| `WebApp::Dir.new(dir)`, `WebApp::CGI.new(cmd)`, `WebApp::Dump.new` | components: directory listing, CGI program, request dump |
+
+## HTML helpers (`util.rb`)
+
+| | |
+|---|---|
+| `str.to_html` | escape text for HTML. Also turns spaces into `&nbsp;` and `\n` into `<br/>`, so don't use it for attribute values |
+| `Rack::Utils.escape_html(str)` | escape attribute values |
+| `str.to_http` | percent-encode a path for a URL. `?` and `&` are left as they are |
+
+## Run and test
+
+- `run.rb`: one `require_relative` line and one map line per component.
+  Unused components stay there as commented lines.
+- `ruby test/golden.rb` replays `test/capture.rb` against `test/test_app.rb`
+  on every server.
+  - To test a new component, mount it in `test_app.rb`, add requests to
+    `capture.rb` (and data to `test/fixtures.rb`), then run `--update puma`
+    and check the diff.
+  - Use made-up data only, never real media.
