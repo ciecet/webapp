@@ -16,7 +16,7 @@ module Capture
     GUEST = "testuser=#{Fixtures::GUEST}"
     INVITE = "#{ADMIN}; invitee=#{Fixtures::GUEST}"
     KEEP_HEADERS = %w(content-type location set-cookie content-range
-                      cache-control accept-ranges)
+                      cache-control accept-ranges last-modified)
 
     # [name, method, path, {cookie:, range:, body:, save_sid:, use_sid:, omit_body:, save_links:}]
     # path may be a lambda (links, sid) -> path, using links saved from an
@@ -153,7 +153,8 @@ module Capture
             out << "sha256: #{Digest::SHA256.hexdigest(body)}\n"
         end
         out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE").
-            gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG")
+            gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG").
+            gsub(/^last-modified: .*$/, "last-modified: <date>")
     end
 
     def text? res, body

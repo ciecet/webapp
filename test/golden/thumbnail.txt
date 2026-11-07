@@ -3,6 +3,7 @@ status: 200
 content-type: image/jpeg
 cache-control: no-cache
 accept-ranges: bytes
+last-modified: <date>
 body-size: 432
 ---
 sha256: ff372d778b2970e85c19b1480eb3ea0b55ca4b2597cad18c48dfaea971ae2872

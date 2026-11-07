@@ -1,6 +1,8 @@
 GET /media/video.mp4
 range: bytes=200-300
 status: 416
+content-type: text/plain
 content-range: bytes */100
-body-size: 0
+body-size: 25
 ---
+Byte range unsatisfiable

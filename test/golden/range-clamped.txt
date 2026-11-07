@@ -5,6 +5,7 @@ content-type: video/mp4
 content-range: bytes 95-99/100
 cache-control: no-cache
 accept-ranges: bytes
+last-modified: <date>
 body-size: 5
 ---
 sha256: f76043a74ec33b6aefbb289050faf7aa8d482095477397e3e63345125d49f527

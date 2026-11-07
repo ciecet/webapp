@@ -135,28 +135,6 @@ class RackApp
     end
 end
 
-# Streams length bytes of a file starting at offset.
-class FileBody
-    CHUNK = 64 * 1024
-
-    def initialize path, offset, length
-        @path = path
-        @offset = offset
-        @length = length
-    end
-
-    def each
-        ::File.open(@path, "rb") { |f|
-            f.seek(@offset)
-            left = @length
-            while left > 0 && (data = f.read([CHUNK, left].min))
-                yield data
-                left -= data.bytesize
-            end
-        }
-    end
-end
-
 # Streams the standard output of a shell command, optionally feeding input
 # to its standard input. The command starts right away; close kills it if
 # it is still running (e.g. the client went away).
@@ -268,60 +246,32 @@ class CGI
     end
 end
 
-MIME_TYPES = {}
-open(::File.join(__dir__, "mime.types"), "r") { |f| f.each_line {|l|
-    l = l.strip.gsub(/#.*/, "").split
-    next unless l.size > 1
-    l[1..-1].each { |ext|
-        MIME_TYPES[ext] = l[0]
-    }
-}}
-
+# Sends one file through Rack::Files: Range, If-Modified-Since and
+# Last-Modified included. mt overrides the content type.
 class File
+    FILES = Rack::Files.new(nil, { "cache-control" => "no-cache", "accept-ranges" => "bytes" })
+    MIME_OVERRIDES = { ".m4a" => "audio/mp4" }    # Rack::Mime says audio/mp4a-latm
+
+    def self.mime_type path
+        ext = ::File.extname(path).downcase
+        MIME_OVERRIDES[ext] || Rack::Mime.mime_type(ext, nil) ||
+            IO.popen(["file", "-b", "--mime-type", "--", path], &:read).chomp[/\A\S+\z/] ||
+            "application/octet-stream"
+    end
+
     def initialize filepath, mt=nil
         raise NotFound, "File not found: #{filepath}" unless ::File.file?(filepath)
         @filepath = filepath
-        unless mt
-            mt = MIME_TYPES[(filepath[/[^.]*$/] || "").downcase]
-        end
-        unless mt
-            IO.popen("file -b --mime-type -f -", "w+") { |f|
-                f.puts @filepath
-                f.close_write
-                mt = f.readline.chomp
-            }
-        end
-        @mimetype = mt || "application/octet-stream"
+        @mimetype = mt || File.mime_type(filepath)
     end
 
     def call ctx
-        size = ::File.size(@filepath)
-        # nil: no or unparsable Range, []: nothing satisfiable
-        ranges = Rack::Utils.get_byte_ranges(ctx.env["HTTP_RANGE"], size)
-        if ranges && ranges.empty?
-            ctx.reply 416, "Content-Range: bytes */#{size}"
-        elsif ranges && ranges.size == 1    # several ranges: send it all
-            b = ranges[0].begin
-            e = ranges[0].end
-            ctx.reply 206,
-                "Cache-Control: no-cache",
-                "Pragma: no-cache",
-                "Connection: close",
-                "Content-Type: #{@mimetype}",
-                "Content-Range: bytes #{b}-#{e}/#{size}",
-                "Content-Length: #{e - b + 1}",
-                "Accept-Ranges: bytes"
-            ctx.stream FileBody.new(@filepath, b, e - b + 1)
-        else
-            ctx.reply 200,
-                "Cache-Control: no-cache",
-                "Pragma: no-cache",
-                "Connection: close",
-                "Content-Type: #{@mimetype}",
-                "Content-Length: #{size}",
-                "Accept-Ranges: bytes"
-            ctx.stream FileBody.new(@filepath, 0, size)
+        status, headers, body = FILES.serving(Rack::Request.new(ctx.env), @filepath)
+        unless headers["content-type"].to_s.start_with?("multipart/") || ![200, 206].include?(status)
+            headers["content-type"] = @mimetype
         end
+        ctx.reply status, headers.map { |k, v| "#{k}: #{v}" }
+        ctx.stream body
     end
 end
 

@@ -3,6 +3,7 @@ status: 200
 content-type: text/plain
 cache-control: no-cache
 accept-ranges: bytes
+last-modified: <date>
 body-size: 27
 ---
 Hello, world.
