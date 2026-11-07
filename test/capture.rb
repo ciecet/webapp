@@ -31,6 +31,7 @@ module Capture
         ["media-root-anon",   "GET", "/media/"],
         ["private-denied",    "GET", "/media/private/secret.txt", cookie: GUEST],
         ["nested-guest",      "GET", "/media/sub/nested.txt?o=text", cookie: GUEST],
+        ["data-dir-hidden",   "GET", "/media/.webapp/access/guest@example.com/sub", cookie: ADMIN],
 
         # text files
         ["textpager-html",    "GET", "/media/hello%20world.txt", cookie: ADMIN],

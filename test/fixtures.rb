@@ -40,9 +40,9 @@ module Fixtures
         sh "magick", "-size", "20x20", "xc:blue", File.join(media, "pic two.png")
         2.times { |i| mp3 File.join(media, "song#{i + 1}.mp3") }
 
-        # access control: <dir>/.cache/access/<user>/<entry>
+        # access control: <dir>/.webapp/access/<user>/<entry>
         grant = ->(rel_dir, user, entry) {
-            d = File.join(media, rel_dir, ".cache/access", user)
+            d = File.join(media, rel_dir, ".webapp/access", user)
             FileUtils.mkdir_p d
             File.write(File.join(d, entry), "")
         }

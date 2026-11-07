@@ -8,6 +8,10 @@ require_relative 'textpager'
 require_relative 'signedlink'
 
 class MediaBrowser
+    # per-directory app data: access/ (who may read what), thumb/, lock
+    DATA = ".webapp"
+    # never served or listed (.cache is the old name of DATA)
+    HIDDEN = [DATA, ".cache"]
 
     def initialize src=".", admins=nil
         @source = src
@@ -34,7 +38,7 @@ class MediaBrowser
 
     def checkread path, user
         File.file?(File.dirname(path)+
-                "/.cache/access/#{user}/#{File.basename(path)}")
+                "/#{DATA}/access/#{user}/#{File.basename(path)}")
     end
 
     def checkbox hostpath, urlpath, user
@@ -72,7 +76,7 @@ class MediaBrowser
 
     def call ctx
         op = ctx.queries["o"]
-        ap = ctx.vars['APP_PATH'] - ['.cache']
+        ap = ctx.vars['APP_PATH'] - HIDDEN
         bp = ctx.vars['BASE_PATH']
         hostpath = ([@source]+ap).join("/")
         privileged = false
@@ -132,7 +136,7 @@ class MediaBrowser
                 "mpg123 -s --list - | lame -r --vbr-new #{lowopt} - -", input: list)
         when "ac"
             raise WebApp::Forbidden, "Unauthorized" unless invitee
-            dir = File.dirname(hostpath)+"/.cache/access/#{invitee}"
+            dir = File.dirname(hostpath)+"/#{DATA}/access/#{invitee}"
             file = dir+"/#{File.basename(hostpath)}"
             case ctx.queries['m']
             when "r"
@@ -144,11 +148,11 @@ class MediaBrowser
             ctx.reply 200
         when "acdir"
             raise WebApp::Forbidden, "Unauthorized" unless invitee
-            dir = hostpath+"/.cache/access/#{invitee}"
+            dir = hostpath+"/#{DATA}/access/#{invitee}"
             case ctx.queries['m']
             when "r"
                 FileUtils.mkdir_p(dir)
-                (Dir.new(hostpath).sort - [".", "..", ".cache"]).each { |fn|
+                (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).each { |fn|
                     puts dir+"/#{fn}"
                     open(dir+"/#{fn}", "w") {|f|}
                 }
@@ -189,10 +193,10 @@ class MediaBrowser
                 </script>}.htrim
                 out << "<div style='background-color:orange;padding:10px;'>"
                 out << %{Access control for <b>#{invitee.to_html}</b>.<br/>(change to: <input type='text' name='invitee' onchange='window.location.replace("?invitee="+value);'></input> }
-                (Dir.new(hostpath+"/.cache/access").sort -
+                (Dir.new(hostpath+"/#{DATA}/access").sort -
                         [".", "..", invitee]).each { |e|
                     out << %(<a href="?invitee=#{e.to_http}">#{e.to_html}</a> )
-                } if File.directory?(hostpath+"/.cache/access")
+                } if File.directory?(hostpath+"/#{DATA}/access")
                 out << ")</div>"
             end
 
@@ -208,7 +212,7 @@ class MediaBrowser
             out2 << %([<a href="/#{(bp+ap).join("/").to_http}?o=acdir&m=r">All</a>|<a href="/#{(bp+ap).join("/").to_http}?o=acdir&m=">Clear</a>]) if invitee
             out << %(<h2>#{out2.join(" / ")}</h2>)
 
-            entries = (Dir.new(hostpath).sort - [".", "..", ".cache"]).find_all { |e| File.exist?(hostpath+"/"+e) }
+            entries = (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).find_all { |e| File.exist?(hostpath+"/"+e) }
             unless privileged
                 entries = entries.find_all { |e|
                     canread?(hostpath+"/#{e}", user)
@@ -357,7 +361,7 @@ class MediaBrowser
             ctx.io.puts out.string
         when "thumbnail"
             raise WebApp::NotFound, "Invalid thumbnail path" unless File.file?(hostpath)
-            cachedir = File.dirname(hostpath)+"/.cache"
+            cachedir = File.dirname(hostpath)+"/#{DATA}"
             thumbdir = cachedir+"/thumb"
             thumbfile = thumbdir+"/#{ap.last}"
 
