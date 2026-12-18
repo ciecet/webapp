@@ -45,7 +45,7 @@ module TestApp
         WebApp::AppMap.new \
             "/media" => FakeSession.new(MediaBrowser.new(media, [Fixtures::ADMIN])),
             "/files" => WebApp::Dir.new(media),
-            "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users),
+            "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users:),
             "/echo" => Echo.new,
             "/dump" => WebApp::Dump.new,
             "/cgi" => WebApp::CGI.new(File.join(__dir__, "hello.cgi"))

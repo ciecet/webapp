@@ -18,7 +18,7 @@ require_relative 'hello'
 map = WebApp::AppMap.new(
     ...
     "/hello" => Hello.new,                       # /hello/... → Hello
-    "/secret" => Session.new(Hello.new, users),  # same, login required
+    "/secret" => Session.new(Hello.new, users:), # same, login required
 )
 ```
 
@@ -75,7 +75,7 @@ Set by wrappers. Read them; write only the keys your own component owns.
 | | |
 |---|---|
 | `WebApp::AppMap.new("/a" => app, ...)` | route by leading path segments; moves the matched part from APP_PATH to BASE_PATH |
-| `Session.new(app, users = nil)` | Google login. With `users`, only those e-mails get in; without, anonymous visitors pass through |
+| `Session.new(app, users: nil)` | Google login. With `users`, only those e-mails get in; without, anonymous visitors pass through |
 | `SignedLink.query(path, op = nil)` | `"o=..&exp=..&sig=.."`: a link that opens `path` (decoded, no leading `/`) without login for 24h |
 | `WebApp.state_dir` | private directory for state that must survive restarts |
 | `WebApp::Dir.new(dir)`, `WebApp::CGI.new(cmd)`, `WebApp::Dump.new` | components: directory listing, CGI program, request dump |

@@ -29,7 +29,7 @@ class Session
         {}
     end
 
-    def initialize app, users=nil, timeout=DEFAULT_TIMEOUT
+    def initialize app, users: nil, timeout: DEFAULT_TIMEOUT
         @app = app
         @users = users
         @timeout = timeout
