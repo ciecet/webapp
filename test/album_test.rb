@@ -102,6 +102,13 @@ class AlbumTest < Minitest::Test
         assert_equal 404, get("/2/photo").status
     end
 
+    def test_bad_photo_queries
+        info
+        assert_equal 400, get("/1/photo?width=0").status
+        assert_equal 400, get("/1/photo?height=x").status
+        assert_equal 400, get("/1/photo?format=tiff").status
+    end
+
     def test_no_photo_yet
         FileUtils.rm_rf Dir.children(@dir).map { |e| File.join(@dir, e) }
         assert_equal 404, get("/current").status

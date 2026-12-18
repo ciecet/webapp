@@ -78,6 +78,7 @@ Set by wrappers. Read them; write only the keys your own component owns.
 | `Session.new(app, users: nil)` | Google login. With `users`, only those e-mails get in; without, anonymous visitors pass through |
 | `SignedLink.query(path, op = nil)` | `"o=..&exp=..&sig=.."`: a link that opens `path` (decoded, no leading `/`) without login for 24h |
 | `WebApp.state_dir` | private directory for state that must survive restarts |
+| `ImageConverter.new.convert(path, width:, height:, format:)` | `[data, type]`: the image turned upright, shrunk to fit (a missing side is free), in a format (`jpeg`, `png`, ...; missing: its own). The last 10 results stay in memory |
 | `WebApp::Dir.new(dir)`, `WebApp::CGI.new(cmd)`, `WebApp::Dump.new` | components: directory listing, CGI program, request dump |
 
 ## HTML helpers (`util.rb`)

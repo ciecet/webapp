@@ -20,8 +20,10 @@ TESTS
     `--update SERVER` rewrites test/golden/ after an intended change.
 
     ruby test/album_test.rb
+    ruby test/imageconverter_test.rb
 
-    Album's numbered sequence over time, on a clock the test moves.
+    Album's numbered sequence over time, on a clock the test moves, and
+    ImageConverter's sizes, formats and cache.
 
 REQUIRED COMPONENTS
 
@@ -32,9 +34,9 @@ REQUIRED COMPONENTS
         - for mp3 concatenation
         - used by mediabrowser.rb
 
-    * ImageMagick (convert)
-        - for thumbnail image generation
-        - used by mediabrowser.rb
+    * ImageMagick (convert, magick)
+        - for thumbnail image generation, and photos at a client's size
+        - used by mediabrowser.rb and imageconverter.rb (for album.rb)
 
 SECRETS
 

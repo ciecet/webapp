@@ -1,0 +1,6 @@
+GET /album/1/photo?width=800&height=400&format=jpeg
+status: 200
+content-type: image/jpeg
+body-size: 303
+---
+sha256: dd34c1bd0b82c91cf7810c4fa455022aa13abbd1472e9b56121d71e1c19c9623

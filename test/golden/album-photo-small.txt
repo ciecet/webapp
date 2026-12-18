@@ -1,0 +1,6 @@
+GET /album/1/photo?width=15
+status: 200
+content-type: image/png
+body-size: 97
+---
+sha256: 3d9672d3f10e98a6f66bb2316b1f08869fb59cc9bd9002041f0ad2d5e6237132

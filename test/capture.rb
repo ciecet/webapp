@@ -99,6 +99,9 @@ module Capture
         ["album-number",      "GET", "/album/1", cookie: ADMIN],
         ["album-not-kept",    "GET", "/album/2", cookie: ADMIN],
         ["album-photo",       "GET", "/album/1/photo", cookie: ADMIN],
+        ["album-photo-small", "GET", "/album/1/photo?width=15", cookie: ADMIN],
+        ["album-photo-jpeg",  "GET", "/album/1/photo?width=800&height=400&format=jpeg", cookie: ADMIN],
+        ["album-photo-bad",   "GET", "/album/1/photo?format=tiff", cookie: ADMIN],
         ["album-bad-number",  "GET", "/album/01", cookie: ADMIN],
         ["album-anon",        "GET", "/album/current"],
 

@@ -1,5 +1,6 @@
 require 'json'
 require_relative 'webapp'
+require_relative 'imageconverter'
 
 # Photo frame for browsers and paired devices; ALBUM-PROTOCOL.md has the
 # requests. Each account gets its own numbered sequence of photos picked
@@ -14,6 +15,7 @@ class Album
     IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i    # as MediaBrowser shows them
     LIST_AGE = 24*60*60                     # walk the folder once a day
     TEXT_SIZE = 1024                        # bytes, as the protocol says
+    FORMATS = %w(jpeg png webp)             # that a client can ask for
 
     # clock (anything with now) and random are there for the tests
     def initialize dir, clock: Time, random: Random
@@ -24,6 +26,7 @@ class Album
         @sequences = {}     # user => {history: [[number, path], ...], changed:}
         @photos = []
         @listed = nil
+        @converter = ImageConverter.new
     end
 
     def call ctx
@@ -37,7 +40,7 @@ class Album
         in [/\A[1-9]\d*\z/ => n]
             describe ctx, entry(history, n), history, remain
         in [/\A[1-9]\d*\z/ => n, "photo"]
-            WebApp::File.new(File.join(@folder, entry(history, n)[1])).call ctx
+            photo ctx, File.join(@folder, entry(history, n)[1])
         else
             raise WebApp::NotFound, "no such album request"
         end
@@ -102,6 +105,28 @@ class Album
             current: {number: history.last[0], remain: remain,
                     kept: history.size},
         })
+    end
+
+    # The original as is, unless the query asks for a size or a format
+    def photo ctx, path
+        width = size(ctx, "width")
+        height = size(ctx, "height")
+        format = ctx.queries["format"]
+        if format && !FORMATS.include?(format)
+            raise WebApp::BadRequest, "format #{format}"
+        end
+        raise WebApp::NotFound, "#{path} is gone" unless File.file?(path)
+        return WebApp::File.new(path).call(ctx) unless width || height || format
+
+        (data, type) = @converter.convert(path, width:, height:, format:)
+        ctx.reply 200, "Content-Type: #{type}"
+        ctx.io.write data
+    end
+
+    def size ctx, name
+        v = ctx.queries[name] or return nil
+        raise WebApp::BadRequest, "#{name} #{v}" unless v =~ /\A[1-9]\d{0,8}\z/
+        v.to_i
     end
 
     # File names need not be valid UTF-8, but JSON must be
