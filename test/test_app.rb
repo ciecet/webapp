@@ -1,12 +1,13 @@
 # The application map used by the golden tests.
 #
 # Same building blocks as run.rb, pointed at the fixture tree. Google login
-# can't run locally, so /media sits behind FakeSession, which takes the user
-# from a "testuser" cookie. /doc keeps the real Session to cover its
-# redirect flow up to the Google hand-off.
+# can't run locally, so /media and /album sit behind FakeSession, which
+# takes the user from a "testuser" cookie. /doc keeps the real Session to
+# cover its redirect flow up to the Google hand-off.
 require_relative '../webapp'
 require_relative '../session'
 require_relative '../mediabrowser'
+require_relative '../album'
 require_relative 'fixtures'
 
 module TestApp
@@ -42,10 +43,18 @@ module TestApp
 
     def build media
         users = [Fixtures::ADMIN, Fixtures::GUEST]
+
+        # The clock stands still, so the sequence stays at number 1 during
+        # a run.
+        clock = Struct.new(:now).new(0)
+        album = Album.new(File.join(media, "album"),
+                clock:, random: Random.new(1))
+
         WebApp::AppMap.new \
             "/media" => FakeSession.new(MediaBrowser.new(media, [Fixtures::ADMIN])),
             "/files" => WebApp::Dir.new(media),
             "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users:),
+            "/album" => FakeSession.new(album),
             "/echo" => Echo.new,
             "/dump" => WebApp::Dump.new,
             "/cgi" => WebApp::CGI.new(File.join(__dir__, "hello.cgi"))

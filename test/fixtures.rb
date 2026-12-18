@@ -62,6 +62,22 @@ module Fixtures
             </channel></rss>
         XML
 
+        # photos for /album, inside the media tree like the real ones; the
+        # thumbnail must never be picked
+        album = File.join(media, "album")
+        img = ->(rel, size, color) {
+            path = File.join(album, rel)
+            FileUtils.mkdir_p File.dirname(path)
+
+            # a PNG would carry its creation time, and differ every run
+            sh "magick", "-size", size, "xc:#{color}",
+                    "-define", "png:exclude-chunks=date,time", path
+        }
+        img.("one.jpg", "40x30", "green")
+        img.("sub/two.png", "30x40", "yellow")
+        img.("sub/.webapp/thumb/two.png", "8x8", "black")
+        File.write(File.join(album, "notes.txt"), "not a photo\n")
+
         media
     end
 

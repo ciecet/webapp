@@ -94,6 +94,14 @@ module Capture
         ["cgi-get",           "GET", "/cgi/extra/path?q=1"],
         ["cgi-post",          "POST", "/cgi", body: "a=b"],
 
+        # album (its clock stands still: number 1 only)
+        ["album-current",     "GET", "/album/current", cookie: ADMIN],
+        ["album-number",      "GET", "/album/1", cookie: ADMIN],
+        ["album-not-kept",    "GET", "/album/2", cookie: ADMIN],
+        ["album-photo",       "GET", "/album/1/photo", cookie: ADMIN],
+        ["album-bad-number",  "GET", "/album/01", cookie: ADMIN],
+        ["album-anon",        "GET", "/album/current"],
+
         # access-control changes (these mutate the fixture tree)
         ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
         ["ac-grant",          "GET", "/media/private/secret.txt?a=1&o=ac&m=r", cookie: INVITE],
@@ -161,6 +169,7 @@ module Capture
         end
         out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE").
             gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG").
+            gsub(/"remain":\d+/, '"remain":REMAIN').
             gsub(/^last-modified: .*$/, "last-modified: <date>")
     end
 

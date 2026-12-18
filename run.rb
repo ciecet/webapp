@@ -16,17 +16,20 @@ require_relative 'webapp'
 require_relative 'handlers'
 require_relative 'session'
 require_relative 'mediabrowser'
+require_relative 'album'
 require_relative 'chad'
 # require_relative 'bedroomtv'      # Alexa: bedroom TV remote via IR
 # require_relative 'webhook'        # TV power/volume via IR
 # require_relative 'sendkin'        # web page to Kindle as PDF
 
 users = ["ciecet@gmail.com", "okie9090@gmail.com", "someone@example.com"]
+album = Album.new("/home/ciecet/media/picture")
 
 map = WebApp::AppMap.new(
     "/media" => Session.new(MediaBrowser.new("/home/ciecet/media", users)),
     "/test" => Session.new(WebApp::Dump.new, users:),    # shows request details
     "/doc" => Session.new(WebApp::Dir.new("/home/ciecet/media/doc"), users:),
+    "/album" => Session.new(album, users:),             # photo frame
     "/chad" => Chad.new,
     # "/bedroomtv" => BedroomTv.new,
     # "/alexa" => WebHook.new,

@@ -19,6 +19,10 @@ TESTS
     (no root needed) and compares the responses with test/golden/.
     `--update SERVER` rewrites test/golden/ after an intended change.
 
+    ruby test/album_test.rb
+
+    Album's numbered sequence over time, on a clock the test moves.
+
 REQUIRED COMPONENTS
 
     * gems: see Gemfile (rack, puma, signet, rexml)
