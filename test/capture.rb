@@ -1,7 +1,7 @@
 # Sends the golden request list to a running server and writes one
 # normalized response file per request.
 #
-#   Capture.run("http://127.0.0.1:18080", outdir)
+#   Capture.run("http://127.0.0.1:19080", outdir)
 #
 # Only headers the application controls are kept. Bodies of 5xx responses
 # are dropped because they carry backtraces, and binary bodies are reduced

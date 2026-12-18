@@ -11,7 +11,7 @@
 # The app runs under Rack::Lint.
 #
 # Needs nginx, magick/convert, lame and mpg123. No root: nginx runs as the
-# current user on 127.0.0.1:18080 and forwards to the app on :19000.
+# current user on 127.0.0.1:19080 and forwards to the app on :19000.
 require 'tmpdir'
 require 'socket'
 require 'fileutils'
@@ -21,7 +21,7 @@ require_relative 'capture'
 module Golden
     TEST = __dir__
     GOLDEN = File.join(TEST, "golden")
-    FRONT_PORT = 18080
+    FRONT_PORT = 19080
     APP_PORT = 19000
     SERVERS = %w(puma sendfile fastcgi scgi http)
 
