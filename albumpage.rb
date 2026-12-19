@@ -62,7 +62,8 @@ module AlbumPage
         <button id="next" class="panel side">&#9654;</button>
         <div id="range" class="panel"></div>
         <div id="devices" class="panel">
-          <div><span id="where"></span> <button id="newest">최신</button>
+          <div><span id="where"></span> <span id="remain"></span>
+            <button id="newest">최신</button>
             #{login}</div>
           #{device ? unpair_part(device) : lists_part}
         </div>
@@ -77,6 +78,7 @@ module AlbumPage
         let loaded = null;      // number whose photo is on the screen
         let loading = false;
         let current = null;     // {number, remain, kept} as last answered
+        let nextAt = null;      // when the next number comes, in ms
         let lastInput = 0;
         let checkTimer = null;
         let panelTimer = null;
@@ -130,7 +132,7 @@ module AlbumPage
                     const img = new Image();
                     img.src = url;
                     await img.decode();
-                    current = info.current;
+                    answered(info.current);
                     if (n !== wanted) continue;
                     const old = $("photo").src;
                     $("photo").src = url;
@@ -151,6 +153,24 @@ module AlbumPage
             loading = false;
             redraw();
         }
+
+        function answered (c)
+        {
+            current = c;
+            nextAt = Date.now() + c.remain * 1000;
+            countDown();
+        }
+
+        // Until the next number, counted down each second
+        function countDown ()
+        {
+            if (nextAt === null) return;
+            const s = Math.max(Math.ceil((nextAt - Date.now()) / 1000), 0);
+            $("remain").textContent = "다음 사진까지 " +
+                    (s < 60 ? "" : Math.floor(s / 60) + "분 ") + s % 60 + "초";
+        }
+
+        setInterval(countDown, 1000);
 
         // The kept numbers, oldest to newest, with the wanted one marked;
         // dimmed until its photo is on the screen
@@ -180,7 +200,7 @@ module AlbumPage
             try {
                 const info = await get("/current");
                 if (info) {
-                    current = info.current;
+                    answered(info.current);
                     if (wanted === null) {
                         want(current.number);
                     } else if (Date.now() - lastInput >= IDLE) {
