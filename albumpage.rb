@@ -64,6 +64,7 @@ module AlbumPage
         <div id="devices" class="panel">
           <div><span id="where"></span> <span id="remain"></span>
             <button id="newest">최신</button>
+            <label><input type="checkbox" id="original"> 원본 그대로</label>
             #{login}</div>
           #{device ? unpair_part(device) : lists_part}
         </div>
@@ -72,6 +73,7 @@ module AlbumPage
         const paired = #{device ? "true" : "false"};   // a browser as a device
         const IDLE = 5000;      // ms after an input before the photos move on
         const SHOWN = 3000;     // ms the panel stays after the mouse stops
+        const ORIGINAL = "album.original";  // localStorage: "1" for originals
 
         const $ = (id) => document.getElementById(id);
         let wanted = null;      // number to show, set by input and by time
@@ -96,15 +98,31 @@ module AlbumPage
             return current.number - current.kept + 1;
         }
 
+        // At the window's size, or as the file is when this browser says so
         async function photo (number)
         {
-            const w = Math.round(innerWidth * devicePixelRatio);
-            const h = Math.round(innerHeight * devicePixelRatio);
-            const res = await fetch(base + "/" + number + "/photo?width=" +
-                    w + "&height=" + h);
+            let url = base + "/" + number + "/photo";
+            if (!$("original").checked) {
+                const w = Math.round(innerWidth * devicePixelRatio);
+                const h = Math.round(innerHeight * devicePixelRatio);
+                url += "?width=" + w + "&height=" + h;
+            }
+            const res = await fetch(url);
             if (!res.ok) throw new Error("photo " + number + ": " + res.status);
             return res.blob();
         }
+
+        // The choice stays with this browser; the photo on the screen is
+        // fetched again the new way
+        $("original").checked = localStorage.getItem(ORIGINAL) === "1";
+        $("original").onchange = () =>
+        {
+            if ($("original").checked) {
+                localStorage.setItem(ORIGINAL, "1");
+            } else localStorage.removeItem(ORIGINAL);
+            loaded = null;
+            load();
+        };
 
         // What to show changes at once; the photo follows
         function want (number)
