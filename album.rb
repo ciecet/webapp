@@ -34,16 +34,24 @@ class Album
     end
 
     def call ctx
-        user = ctx.vars['SESSION_USER'] or raise WebApp::Forbidden, "no user"
         path = ctx.vars['APP_PATH']
+        base = ctx.vars['BASE_PATH'].map { |s| "/#{s}" }.join
+        login = ctx.vars['SESSION_HTML'].to_s
+        user = ctx.vars['SESSION_USER']
+        if !user && path.empty?
+            ctx.reply 200, "Content-Type: text/html; charset=utf-8"
+            ctx.io.write AlbumPage.entrance(base, login)
+            return
+        end
+        raise WebApp::Forbidden, "no user" unless user
         return manage_devices(ctx, user, path.drop(1)) if path[0] == "devices"
 
         (history, remain) = sequence(user)
         case path
         in []
-            base = ctx.vars['BASE_PATH'].map { |s| "/#{s}" }.join
             ctx.reply 200, "Content-Type: text/html; charset=utf-8"
-            ctx.io.write AlbumPage.html(base, ctx.vars['SESSION_HTML'].to_s)
+            ctx.io.write AlbumPage.html(base, login,
+                    device: ctx.vars['SESSION_DEVICE'])
         in ["current"]
             raise WebApp::NotFound, "no photo yet" if history.empty?
             describe ctx, history.last, history, remain

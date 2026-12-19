@@ -78,10 +78,28 @@ class Session
         sid = ctx.cookies['sid']
         session = @@sessions[sid]
 
+        # a browser's device cookie, answered as a token, unless its user is
+        # logged in, or logging in or out: the Google login goes first (see
+        # devices.rb)
+        state = session && session[:state]
+        logged_in = state == :authenticated &&
+                Time.now.to_i - session[:stime] < @timeout
+        if @devices && !ctx.queries["o"] && state != :trylogin && !logged_in
+            case @devices.grant_cookie(ctx)
+            when :granted
+                ctx.vars['SESSION_HTML'] =
+                        %([<a href="?o=login">login by google-id</a>])
+                return @app.call(ctx)
+            when :refused then return
+            end
+        end
+
         # ensure session data
         unless sid && session
+            # the redirect drops ?o=login: the state keeps it
             sid = SecureRandom.hex(20)
-            @@sessions[sid] = {:state => :anonymous, :ctime => Time.now.to_i}
+            state = ctx.queries["o"] == "login" ? :trylogin : :anonymous
+            @@sessions[sid] = {:state => state, :ctime => Time.now.to_i}
             secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
             ctx.reply 302,
                 "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly#{secure}",
@@ -91,7 +109,8 @@ class Session
 
         case session[:state]
         when :anonymous
-            if @users || ctx.queries["o"] == "login"
+            # with devices, the app offers pairing besides the login
+            if (@users && !@devices) || ctx.queries["o"] == "login"
                 session[:state] = :trylogin
                 ctx.reply 302, %(Location: #{curl})
             else
@@ -101,7 +120,8 @@ class Session
         when :authenticated
             if (Time.now.to_i - session[:stime]) < @timeout
                 if ctx.queries["o"] == "logout"
-                    session[:state] = @users ? :trylogin : :anonymous
+                    # then as anonymous, above
+                    session[:state] = :anonymous
                     save
                     ctx.reply 302, %(Location: #{curl})
                 else

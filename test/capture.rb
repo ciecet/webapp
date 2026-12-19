@@ -136,6 +136,9 @@ module Capture
         ["device-unpaired",   "GET", "/album/current", bearer: :token],
         ["device-unknown",    "GET", "/album/current", bearer: "nonsense"],
         ["pair-bad",          "POST", "/album/pair", json: {name: ""}],
+        ["pair-page",         "GET", "/album/pair", omit_body: true],
+        ["pair-browser",      "POST", "/album/pair", origin: ORIGIN,
+            json: {name: "test browser", cookie: true}],
 
         # access-control changes (these mutate the fixture tree)
         ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
@@ -222,6 +225,7 @@ module Capture
             gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG").
             gsub(/"remain":\d+/, '"remain":REMAIN').
             gsub(/"token":"\h{64}"/, '"token":"TOKEN"').
+            gsub(/album_device=\h{64}/, "album_device=TOKEN").
             gsub(/"code":"[A-Z0-9]{6}"/, '"code":"CODE"').
             gsub(/"id":"\h{8}"/, '"id":"ID"').
             gsub(/"last":\d+/, '"last":LAST').

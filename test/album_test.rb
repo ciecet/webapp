@@ -124,6 +124,12 @@ class AlbumTest < Minitest::Test
         assert_includes res.body, 'const base = "";'
     end
 
+    def test_without_a_user_the_page_offers_login_and_pairing
+        res = get("/", user: nil)
+        assert_equal 200, res.status
+        assert_includes res.body, 'href="/pair"'
+    end
+
     def test_bad_requests
         assert_equal 404, get("/01").status
         assert_equal 404, get("/current/photo").status

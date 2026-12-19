@@ -1,9 +1,12 @@
 require 'json'
+require 'rack'
 
 # The /album page. The photo and its text fill the window; a panel shows up
 # while the mouse moves, to step through the kept photos and to allow or
 # revoke devices. It makes the same requests as a device
-# (ALBUM-PROTOCOL.md), with the login cookie instead of a token.
+# (ALBUM-PROTOCOL.md), with the login cookie instead of a token. A browser
+# paired as a device (devices.rb) gets the page too, with a button to
+# unpair instead of the device lists.
 #
 # The script is in a Ruby heredoc, which would turn a backslash into an
 # escape: keep backslashes out of it.
@@ -11,8 +14,9 @@ module AlbumPage
     module_function
 
     # base: the album's path without a trailing slash, e.g. "/album" (""
-    # at the root); login: Session's login link
-    def html base, login
+    # at the root); login: Session's login link; device: SESSION_DEVICE of
+    # a paired browser
+    def html base, login, device: nil
         <<~HTML
         <!DOCTYPE html>
         <html lang="ko"><head>
@@ -53,11 +57,11 @@ module AlbumPage
         <div id="devices" class="panel">
           <div><span id="where"></span> <button id="newest">최신</button>
             #{login}</div>
-          <h3>허용을 기다리는 기기</h3><ul id="waiting"></ul>
-          <h3>내 기기</h3><ul id="mine"></ul>
+          #{device ? unpair_part(device) : lists_part}
         </div>
         <script>
         const base = #{JSON.generate(base)};
+        const paired = #{device ? "true" : "false"};   // a browser as a device
         const IDLE = 5000;      // ms after an input before the photos move on
         const SHOWN = 3000;     // ms the panel stays after the mouse stops
 
@@ -187,6 +191,7 @@ module AlbumPage
 
         async function loadDevices ()
         {
+            if (paired) return;
             const res = await fetch(base + "/devices");
             if (res.ok) listDevices(await res.json());
         }
@@ -254,9 +259,49 @@ module AlbumPage
                     " 미사용";
         }
 
+        function unpair ()
+        {
+            if (!confirm("이 브라우저의 페어링을 끊을까요?")) return;
+            fetch(base + "/pair", {method: "DELETE"}).then(() =>
+                    location.replace(base + "/pair"));
+        }
+
         check();
         </script>
         </body></html>
         HTML
+    end
+
+    # For a browser neither logged in nor paired: the way to either
+    def entrance base, login
+        <<~HTML
+        <!DOCTYPE html>
+        <html lang="ko"><head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>album</title>
+        <style>
+        body { margin: 0; height: 100vh; display: flex; align-items: center;
+                justify-content: center; text-align: center;
+                background: #000; color: #eee; font: 16px sans-serif; }
+        a { color: #8cf; }
+        </style>
+        </head><body><div>
+        <p>앨범을 보려면 로그인하세요 #{login}</p>
+        <p>이 브라우저를 액자로 쓰려면 <a href="#{base}/pair">페어링</a>하세요</p>
+        </div></body></html>
+        HTML
+    end
+
+    def lists_part
+        %(<h3>허용을 기다리는 기기</h3><ul id="waiting"></ul>
+          <h3>내 기기</h3><ul id="mine"></ul>)
+    end
+
+    # The name comes from the device itself: escaped
+    def unpair_part device
+        %(<p>이 브라우저는 기기
+          "#{Rack::Utils.escape_html(device[:name])}"로 페어링되어 있습니다
+          <button onclick="unpair()">페어링 끊기</button></p>)
     end
 end

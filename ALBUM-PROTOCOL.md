@@ -61,6 +61,11 @@ A paired device stays paired until the user revokes it on /album, or the
 device unpairs itself with `DELETE /album/pair`. After that, requests answer
 401: the token is no longer valid, and pairing again gives a new one.
 
+A web browser can pair as well, to serve as a photo frame without a login:
+opening /album/pair in it shows a code to allow in the same way, then
+/album. That page is the server's own and does not change anything above:
+the token is kept in a cookie instead, and gets the same answers.
+
 ## Requests
 
 Every request except `POST /album/pair` carries

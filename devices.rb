@@ -12,6 +12,13 @@ require_relative 'webapp'
 # where a logged-in user allows a waiting device by its code, or revokes
 # one of their own. What the fields mean is up to the app.
 #
+# A browser can pair too, to use the app without a login of its own:
+# GET <app>/pair is a page that pairs it, shows the code, and goes on to
+# the app once allowed. Its token is not given to the page but kept in an
+# HttpOnly cookie (<name>_device), which Session passes to grant_cookie
+# when the request is not logged in: the answers are those of a token,
+# except for the app's own page (its root), which is for people.
+#
 # Paired devices are saved as <name>.devices.json in the state directory.
 # Waiting ones, and when each device was last seen, live in memory only:
 # one not seen since the start is listed as last seen then, which is
@@ -20,13 +27,15 @@ class Devices
     CODE_AGE = 10*60                    # a waiting code expires
     WAITING = 20                        # at most this many wait at once
     LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars    # no I, O, 0, 1
-    FIELDS = %w(name width height format)   # of a pair request
+    FIELDS = %w(name width height format cookie)    # of a pair request
+    COOKIE_AGE = 10*365*24*60*60        # a paired browser stays paired
 
     # formats: what a device may give as its format, none by default;
     # clock (anything with now) is there for the tests
     def initialize name, formats: [], clock: Time
         @file = File.join(WebApp.state_dir, "#{name}.devices.json")
         @formats = formats
+        @cookie = "#{name}_device"
         @clock = clock
         @lock = Mutex.new
         @paired = load      # token digest => {id:, user:, name:, width:, ..}
@@ -36,13 +45,11 @@ class Devices
     end
 
     def call ctx
-        unless ctx.vars['APP_PATH'].empty?
-            raise WebApp::NotFound, "no such pair request"
-        end
-        case ctx.env['REQUEST_METHOD']
-        when "POST" then start ctx
-        when "DELETE" then finish ctx
-        else raise WebApp::NotFound, "#{ctx.env['REQUEST_METHOD']} on pair"
+        case [ctx.env['REQUEST_METHOD'], ctx.vars['APP_PATH']]
+        in ["GET", []] then page ctx
+        in ["POST", []] then start ctx
+        in ["DELETE", []] then finish ctx
+        else raise WebApp::NotFound, "no such pair request"
         end
     end
 
@@ -55,10 +62,7 @@ class Devices
         @lock.synchronize {
             expire
             if (device = @paired[key])
-                @seen[device[:id]] = @clock.now
-                ctx.vars['SESSION_USER'] = device[:user]
-                ctx.vars['SESSION_DEVICE'] = device.dup.freeze
-                ctx.vars['SESSION_HTML'] = ""
+                admit ctx, device
                 :granted
             elsif (waiting = @waiting[key])
                 reply_json ctx, 403, {code: waiting[:code]}
@@ -67,6 +71,34 @@ class Devices
                 ctx.log "pair: unknown device token " +
                         "(revoked, unpaired, or its code expired)"
                 unauthorized ctx
+                :refused
+            end
+        }
+    end
+
+    # For Session, on a request that is not logged in: as grant, for the
+    # token in the cookie. An unknown one is cleared with its 401. The
+    # app's page instead sends one still waiting to the pairing page, and
+    # goes on as without a cookie otherwise: nil, for its login.
+    def grant_cookie ctx
+        token = ctx.cookies[@cookie] or return nil
+        key = digest(token)
+        @lock.synchronize {
+            expire
+            if (device = @paired[key])
+                admit ctx, device
+                :granted
+            elsif ctx.vars['APP_PATH'].empty?
+                @waiting[key] or return nil
+                ctx.reply 302, "Location: #{pair_path(ctx)}"
+                :refused
+            elsif (waiting = @waiting[key])
+                reply_json ctx, 403, {code: waiting[:code]}
+                :refused
+            else
+                ctx.log "pair: unknown browser cookie " +
+                        "(revoked, unpaired, or its code expired)"
+                unauthorized ctx, cookie(ctx, "", 0)
                 :refused
             end
         }
@@ -95,24 +127,51 @@ class Devices
 
     private
 
+    # The pairing page, or the app itself once this browser is paired
+    # A browser still waiting is shown the code it has
+    def page ctx
+        token = ctx.cookies[@cookie]
+        key = token && digest(token)
+        (paired, code) = @lock.synchronize {
+            expire
+            [key && @paired.key?(key), key && @waiting[key]&.fetch(:code)]
+        }
+        if paired
+            ctx.reply 302, "Location: #{app_path(ctx)}/"
+            return
+        end
+        ctx.reply 200, "Content-Type: text/html; charset=utf-8"
+        ctx.io.write page_html(app_path(ctx), code)
+    end
+
     # What the device sent goes to the log, so that a missing or misspelt
-    # field shows there
+    # field shows there. With "cookie": true (the pairing page) the token
+    # goes into the browser's cookie instead of the answer.
     def start ctx
         body = json_body(ctx)
         info = device_info(body)
+        browser = body["cookie"] == true
+        same_site ctx if browser
         token = SecureRandom.hex(32)
         @lock.synchronize {
             expire
             @waiting.shift while @waiting.size >= WAITING
             code = new_code
             @waiting[digest(token)] = info.merge(code:, since: @clock.now)
-            reply_json ctx, 200, {token:, code:}
+            if browser
+                ctx.reply 200, "Content-Type: application/json",
+                        cookie(ctx, token, COOKIE_AGE)
+                ctx.io.write JSON.generate({code:})
+            else
+                reply_json ctx, 200, {token:, code:}
+            end
             ignored = body.keys - FIELDS
             ctx.log "pair: #{code} waits as #{info}" +
+                    (browser ? " (a browser)" : "") +
                     (ignored.empty? ? "" : ", ignoring #{ignored.join(", ")}") +
                     "; sent #{sent(ctx)}"
         }
-    rescue WebApp::BadRequest
+    rescue WebApp::BadRequest, WebApp::Forbidden
         ctx.log "pair: refused; sent #{sent(ctx)}"
         raise
     end
@@ -123,23 +182,52 @@ class Devices
         body[0, 300].gsub(/\s+/, " ")
     end
 
+    # A device sends its token; a paired browser has it in the cookie,
+    # which is cleared either way
     def finish ctx
-        token = bearer(ctx)
+        token = bearer(ctx) || ctx.cookies[@cookie]
         key = token && digest(token)
+        clear = ctx.cookies[@cookie] ? [cookie(ctx, "", 0)] : []
         @lock.synchronize {
             if key && (waiting = @waiting.delete(key))
                 ctx.log "pair: #{waiting[:code]} given up by the device"
-                ctx.reply 204
+                ctx.reply 204, *clear
             elsif key && (device = @paired.delete(key))
                 @seen.delete(device[:id])
                 save
                 ctx.log "pair: #{describe(device)} of #{device[:user]} " +
                         "unpaired itself"
-                ctx.reply 204
+                ctx.reply 204, *clear
             else
                 unauthorized ctx
             end
         }
+    end
+
+    # From the app's requests, where this is mounted
+    def pair_path ctx
+        ctx.vars['BASE_PATH'].map { |s| "/#{s}" }.join + "/pair"
+    end
+
+    # The app's path, e.g. "/app" for this at "/app/pair"
+    def app_path ctx
+        ctx.vars['BASE_PATH'][0..-2].map { |s| "/#{s}" }.join
+    end
+
+    # Only the app gets it, only from this site, and scripts can't read it
+    def cookie ctx, value, age
+        path = app_path(ctx)
+        secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
+        "Set-Cookie: #{@cookie}=#{value}; Path=#{path.empty? ? "/" : path}; " +
+                "Max-Age=#{age}; HttpOnly; SameSite=Strict#{secure}"
+    end
+
+    # The request is now the device's, acting for the user who allowed it
+    def admit ctx, device
+        @seen[device[:id]] = @clock.now
+        ctx.vars['SESSION_USER'] = device[:user]
+        ctx.vars['SESSION_DEVICE'] = device.dup.freeze
+        ctx.vars['SESSION_HTML'] = ""
     end
 
     def allow ctx, code, user
@@ -260,8 +348,88 @@ class Devices
         ctx.io.write JSON.generate(data)
     end
 
-    def unauthorized ctx
-        ctx.reply 401, "WWW-Authenticate: Bearer"
+    def unauthorized ctx, *headers
+        ctx.reply 401, "WWW-Authenticate: Bearer", *headers
+    end
+
+    # Shows the code until a logged-in user allows it, then opens the app.
+    # It asks for itself again: page answers a redirect to the app once
+    # paired, and a page without the code once the code is gone. Giving up
+    # leads to the app, for its login. No backslashes in the heredoc: Ruby
+    # would take them.
+    def page_html app, code
+        <<~HTML
+        <!DOCTYPE html>
+        <html lang="ko"><head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>pair</title>
+        <style>
+        body { margin: 0; height: 100vh; display: flex; align-items: center;
+                justify-content: center; text-align: center;
+                background: #000; color: #eee; font: 16px sans-serif; }
+        #code { font-size: 64px; letter-spacing: 8px; margin: 20px 0; }
+        button { font-size: 16px; }
+        </style>
+        </head><body><div>
+        <div>이 브라우저를 기기로 쓰려면, 로그인한 다른 브라우저에서
+          #{app}/ 를 열고 이 코드를 허용하세요</div>
+        <div id="code">&hellip;</div>
+        <button onclick="giveUp()">그만두기</button>
+        </div>
+        <script>
+        const app = #{JSON.generate(app)};
+        let code = #{JSON.generate(code)};     // null: none yet
+
+        function name ()
+        {
+            const p = navigator.userAgentData?.platform || navigator.platform;
+            return ("브라우저 " + (p || "")).trim().slice(0, 40);
+        }
+
+        async function start ()
+        {
+            const res = await fetch(app + "/pair", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({name: name(), cookie: true}),
+            });
+            if (!res.ok) throw new Error("pair: " + res.status);
+            return (await res.json()).code;
+        }
+
+        async function check ()
+        {
+            let delay = 5000;
+            try {
+                if (!code) code = await start();
+                document.getElementById("code").textContent = code;
+                const res = await fetch(app + "/pair");
+                if (res.redirected) {
+                    location.replace(app + "/");
+                    return;
+                }
+                const page = res.ok ? await res.text() : null;
+                if (page !== null && !page.includes(JSON.stringify(code))) {
+                    code = null;
+                    delay = 0;
+                }
+            } catch (e) {
+                console.error(e);
+            }
+            setTimeout(check, delay);
+        }
+
+        async function giveUp ()
+        {
+            await fetch(app + "/pair", {method: "DELETE"});
+            location.replace(app + "/");
+        }
+
+        check();
+        </script>
+        </body></html>
+        HTML
     end
 
     def load

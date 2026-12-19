@@ -1,0 +1,9 @@
+POST /album/pair
+origin: https://ciecet.net
+json: {"name":"test browser","cookie":true}
+status: 200
+content-type: application/json
+set-cookie: album_device=TOKEN; Path=/album; Max-Age=315360000; HttpOnly; SameSite=Strict; Secure
+body-size: 17
+---
+{"code":"CODE"}

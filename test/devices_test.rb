@@ -27,11 +27,13 @@ class DevicesTest < Minitest::Test
         @devices = Devices.new("test", formats: %w(jpeg png), clock: @clock)
     end
 
-    def request app, method, path, body: nil, token: nil, origin: nil
+    def request app, method, path, body: nil, token: nil, origin: nil,
+            cookie: nil
         env = {method: method, input: body && JSON.generate(body)}
         env["CONTENT_TYPE"] = "application/json" if body
         env["HTTP_AUTHORIZATION"] = "Bearer #{token}" if token
         env["HTTP_ORIGIN"] = origin if origin
+        env["HTTP_COOKIE"] = cookie if cookie
         env["HTTP_HOST"] = "ciecet.net"
         Rack::MockRequest.new(WebApp::RackApp.new(app)).request(method,
                 path, env)
@@ -89,7 +91,7 @@ class DevicesTest < Minitest::Test
             assert_equal 400, pair(body).status, body.inspect
         }
         assert_equal 400, request(@devices, "POST", "/", body: [1]).status
-        assert_equal 404, request(@devices, "GET", "/").status
+        assert_equal 404, request(@devices, "PUT", "/").status
     end
 
     def test_the_log_shows_what_a_device_sent
@@ -204,9 +206,106 @@ class DevicesTest < Minitest::Test
         assert_equal 200, as_device(token)[0].status
     end
 
-    def test_without_a_token_session_goes_on_as_before
-        session = Session.new(->(ctx) { ctx.reply 200 }, users: [USER],
-                devices: @devices)
-        assert_equal 302, request(session, "GET", "/current").status
+    # What the app behind Session sees of a browser with this cookie
+    def as_browser cookie, path = "/current"
+        seen = nil
+        probe = ->(ctx) {
+            seen = ctx.vars.slice('SESSION_USER', 'SESSION_DEVICE')
+            ctx.reply 200
+        }
+        session = Session.new(probe, users: [USER], devices: @devices)
+        [request(session, "GET", path, cookie:), seen]
+    end
+
+    def test_a_browser_pairs_by_cookie
+        assert_match %r{text/html}, request(@devices, "GET", "/").
+                headers["content-type"]
+        body = {"name" => "브라우저", "cookie" => true}
+        assert_equal 403, request(@devices, "POST", "/", body:).status
+        res = request(@devices, "POST", "/", body:,
+                origin: "https://ciecet.net")
+        assert_equal ["code"], JSON.parse(res.body).keys
+        set = res.headers["set-cookie"]
+        assert_match(/\Atest_device=\h{64}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Strict\z/,
+                set)
+        cookie = set[/test_device=\h{64}/]
+        code = JSON.parse(res.body)["code"]
+        assert_includes request(@devices, "GET", "/", cookie:).body,
+                %(let code = "#{code}";)    # a reload shows the same code
+        (res, seen) = as_browser(cookie)
+        assert_nil seen
+        assert_equal 403, res.status        # as a waiting token
+        assert_equal({"code" => code}, JSON.parse(res.body))
+        (res, seen) = as_browser(cookie, "/")
+        assert_nil seen
+        assert_equal "/pair", res.headers["location"]   # the app's page
+
+        allow(code)
+        assert_equal "/", request(@devices, "GET", "/", cookie:).
+                headers["location"]
+        (res, seen) = as_browser(cookie)
+        assert_equal 200, res.status
+        assert_equal USER, seen['SESSION_USER']
+        assert_equal "브라우저", seen['SESSION_DEVICE'][:name]
+
+        res = request(@devices, "DELETE", "/", cookie:)
+        assert_equal 204, res.status
+        assert_match(/\Atest_device=; Path=\/; Max-Age=0;/,
+                res.headers["set-cookie"])
+        (res, seen) = as_browser(cookie)
+        assert_nil seen
+        assert_equal 401, res.status        # as an unknown token, cleared
+        assert_match(/\Atest_device=; Path=\/; Max-Age=0;/,
+                res.headers["set-cookie"])
+
+        # the app's page: as without the cookie, for the login
+        sid = as_browser(cookie, "/")[0].headers["set-cookie"][/sid=\h+/]
+        (res, seen) = as_browser("#{cookie}; #{sid}", "/")
+        assert_equal 200, res.status
+        assert_equal({}, seen)
+    end
+
+    def test_a_paired_browser_can_still_log_in
+        res = request(@devices, "POST", "/",
+                body: {"name" => "b", "cookie" => true},
+                origin: "https://ciecet.net")
+        cookie = res.headers["set-cookie"][/test_device=\h{64}/]
+        allow(JSON.parse(res.body)["code"])
+        (res, seen) = as_browser(cookie, "/current?o=login")
+        assert_nil seen
+        assert_equal 302, res.status
+
+        # after the redirect, without ?o=login: on to Google, not the app
+        ENV['GOOGLE_CLIENT_ID'] ||= "test"
+        sid = res.headers["set-cookie"][/sid=\h+/]
+        (res, seen) = as_browser("#{cookie}; #{sid}")
+        assert_nil seen
+        assert_match %r{\Ahttps://accounts.google.com/}, res.headers["location"]
+    end
+
+    # Not to the login: the app offers pairing besides it
+    def test_without_a_token_the_app_gets_no_user
+        seen = nil
+        probe = ->(ctx) {
+            seen = ctx.vars.slice('SESSION_USER', 'SESSION_DEVICE')
+            ctx.reply 200
+        }
+        session = Session.new(probe, users: [USER], devices: @devices)
+        res = request(session, "GET", "/current")
+        assert_equal 302, res.status        # for the sid cookie only
+        sid = res.headers["set-cookie"][/sid=\h+/]
+        assert_equal 200, request(session, "GET", "/current", cookie: sid).
+                status
+        assert_equal({}, seen)
+    end
+
+    def test_without_devices_session_goes_to_the_login
+        ENV['GOOGLE_CLIENT_ID'] ||= "test"
+        session = Session.new(->(ctx) { ctx.reply 200 }, users: [USER])
+        res = request(session, "GET", "/current")
+        sid = res.headers["set-cookie"][/sid=\h+/]
+        res = request(session, "GET", "/current", cookie: sid)
+        res = request(session, "GET", "/current", cookie: sid)
+        assert_match %r{\Ahttps://accounts.google.com/}, res.headers["location"]
     end
 end
