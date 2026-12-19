@@ -114,10 +114,17 @@ class AlbumTest < Minitest::Test
         assert_equal 404, get("/current").status
     end
 
+    def test_page_asks_relative_to_the_album
+        res = get("/")
+        assert_equal 200, res.status
+        assert_match %r{\Atext/html}, res.headers["content-type"]
+        assert_includes res.body, 'const base = "";'
+    end
+
     def test_bad_requests
         assert_equal 404, get("/01").status
         assert_equal 404, get("/current/photo").status
-        assert_equal 404, get("/").status
+        assert_equal 404, get("/devices").status    # no device list given
         assert_equal 403, get("/current", user: nil).status
     end
 end

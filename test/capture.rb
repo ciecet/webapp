@@ -103,6 +103,7 @@ module Capture
         ["cgi-post",          "POST", "/cgi", body: "a=b"],
 
         # album (its clock stands still: number 1 only)
+        ["album-page",        "GET", "/album", cookie: ADMIN, omit_body: true],
         ["album-current",     "GET", "/album/current", cookie: ADMIN],
         ["album-number",      "GET", "/album/1", cookie: ADMIN],
         ["album-not-kept",    "GET", "/album/2", cookie: ADMIN],

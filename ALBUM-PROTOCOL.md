@@ -46,7 +46,8 @@ last section is reference only: one way a device could behave, not a rule.
 1. The device sends `POST /album/pair` without a token. The answer holds a
    token and a code.
 2. The device shows the code. The user opens /album in a browser, logs in,
-   and clicks the line with the same code in the list of waiting devices.
+   moves the mouse to bring up the list of waiting devices, and clicks 허용
+   (allow) on the line with the same code.
 3. Until then, `GET /album/current` with the token answers 403 with the
    code. Once the user allows the device, it answers 200, or 404 while the
    album has no photo yet: either way the device is paired.

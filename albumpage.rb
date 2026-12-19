@@ -1,0 +1,262 @@
+require 'json'
+
+# The /album page. The photo and its text fill the window; a panel shows up
+# while the mouse moves, to step through the kept photos and to allow or
+# revoke devices. It makes the same requests as a device
+# (ALBUM-PROTOCOL.md), with the login cookie instead of a token.
+#
+# The script is in a Ruby heredoc, which would turn a backslash into an
+# escape: keep backslashes out of it.
+module AlbumPage
+    module_function
+
+    # base: the album's path without a trailing slash, e.g. "/album" (""
+    # at the root); login: Session's login link
+    def html base, login
+        <<~HTML
+        <!DOCTYPE html>
+        <html lang="ko"><head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>album</title>
+        <style>
+        html, body { margin: 0; height: 100%; background: #000;
+                overflow: hidden; }
+        body { color: #eee; font: 14px sans-serif; cursor: none; }
+        body.ui { cursor: auto; }
+        a { color: #8cf; }
+        #photo { position: fixed; inset: 0; width: 100%; height: 100%;
+                object-fit: contain; }
+        #text { position: fixed; left: 0; right: 0; bottom: 0;
+                padding: 6px 12px; text-align: center;
+                text-shadow: 0 0 3px #000, 0 0 6px #000; }
+        .panel { display: none; }
+        body.ui .panel { display: block; }
+        .side { position: fixed; top: 35%; height: 30%; width: 64px;
+                font-size: 32px; color: #fff; border: 0;
+                background: rgba(0, 0, 0, 0.4); }
+        .side:disabled { opacity: 0.2; }
+        #prev { left: 0; }
+        #next { right: 0; }
+        #devices { position: fixed; top: 0; right: 0; max-width: 440px;
+                max-height: 70%; overflow: auto; padding: 8px 14px;
+                background: rgba(0, 0, 0, 0.75); }
+        #devices h3 { margin: 10px 0 4px; font-size: 14px; }
+        #devices ul { margin: 0; padding-left: 18px; }
+        #devices b { font-size: 16px; letter-spacing: 1px; }
+        </style>
+        </head><body>
+        <img id="photo" alt="">
+        <div id="text"></div>
+        <button id="prev" class="panel side">&#9664;</button>
+        <button id="next" class="panel side">&#9654;</button>
+        <div id="devices" class="panel">
+          <div><span id="where"></span> <button id="newest">최신</button>
+            #{login}</div>
+          <h3>허용을 기다리는 기기</h3><ul id="waiting"></ul>
+          <h3>내 기기</h3><ul id="mine"></ul>
+        </div>
+        <script>
+        const base = #{JSON.generate(base)};
+        const IDLE = 5000;      // ms after an input before the photos move on
+        const SHOWN = 3000;     // ms the panel stays after the mouse stops
+
+        const $ = (id) => document.getElementById(id);
+        let shown = null;       // number on the screen
+        let current = null;     // {number, remain, kept} as last answered
+        let lastInput = 0;
+        let checkTimer = null;
+        let panelTimer = null;
+
+        async function get (path)
+        {
+            const res = await fetch(base + path);
+            if (res.status === 404) return null;
+            if (!res.ok) throw new Error(path + ": " + res.status);
+            return res.json();
+        }
+
+        function oldest ()
+        {
+            return current.number - current.kept + 1;
+        }
+
+        function photoUrl (number)
+        {
+            const w = Math.round(innerWidth * devicePixelRatio);
+            const h = Math.round(innerHeight * devicePixelRatio);
+            return base + "/" + number + "/photo?width=" + w + "&height=" + h;
+        }
+
+        // The photo and its text change together, once the image is ready
+        async function show (number)
+        {
+            const info = await get("/" + number);
+            if (!info) return;
+            const img = new Image();
+            img.src = photoUrl(number);
+            await img.decode();
+            $("photo").src = img.src;
+            $("text").textContent = info.text;
+            shown = number;
+            current = info.current;
+            redraw();
+        }
+
+        function redraw ()
+        {
+            $("where").textContent = shown + " / " + current.number;
+            $("prev").disabled = shown <= oldest();
+            $("next").disabled = shown >= current.number;
+        }
+
+        // Asks for the current number whenever remain runs out. Unless there
+        // was input in the last 5 seconds, moves one step on from the photo
+        // on the screen.
+        async function check ()
+        {
+            let delay = 30;
+            try {
+                const info = await get("/current");
+                if (info) {
+                    current = info.current;
+                    if (shown === null) {
+                        await show(current.number);
+                    } else if (Date.now() - lastInput >= IDLE) {
+                        const step = Math.max(shown + 1, oldest());
+                        if (step <= current.number) await show(step);
+                    }
+                    redraw();
+                    delay = current.remain + 1;
+                } else {
+                    $("text").textContent = "사진이 아직 없습니다";
+                    delay = 60;
+                }
+            } catch (e) {
+                console.error(e);
+            }
+            clearTimeout(checkTimer);
+            checkTimer = setTimeout(check, delay * 1000);
+        }
+
+        async function go (number)
+        {
+            lastInput = Date.now();
+            if (!current || number < oldest() || number > current.number) {
+                return;
+            }
+            try {
+                await show(number);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        $("prev").onclick = () => go(shown - 1);
+        $("next").onclick = () => go(shown + 1);
+        $("newest").onclick = () => go(current.number);
+        document.onkeydown = (e) =>
+        {
+            if (e.key === "ArrowLeft") go(shown - 1);
+            if (e.key === "ArrowRight") go(shown + 1);
+        };
+
+        // The panel shows while the mouse moves, and stays while it is over
+        // the device list
+        function showPanel ()
+        {
+            if (!document.body.classList.contains("ui")) loadDevices();
+            document.body.classList.add("ui");
+            clearTimeout(panelTimer);
+            panelTimer = setTimeout(hidePanel, SHOWN);
+        }
+
+        function hidePanel ()
+        {
+            if ($("devices").matches(":hover")) {
+                panelTimer = setTimeout(hidePanel, SHOWN);
+            } else document.body.classList.remove("ui");
+        }
+
+        document.onmousemove = showPanel;
+        document.ontouchstart = showPanel;
+        setInterval(() =>
+        {
+            if (document.body.classList.contains("ui")) loadDevices();
+        }, 5000);
+
+        async function loadDevices ()
+        {
+            const res = await fetch(base + "/devices");
+            if (res.ok) listDevices(await res.json());
+        }
+
+        async function postDevices (op, body)
+        {
+            const res = await fetch(base + "/devices/" + op, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(body),
+            });
+            if (res.ok) {
+                listDevices(await res.json());
+            } else alert(op + ": " + res.status);
+        }
+
+        // Names come from the devices themselves: text only, never HTML
+        function listDevices (list)
+        {
+            $("waiting").replaceChildren(...list.waiting.map(d =>
+                    item(d.code, d.name + " " + spec(d), "허용",
+                            () => postDevices("allow", {code: d.code}))));
+            $("mine").replaceChildren(...list.mine.map(d =>
+                    item(d.name, spec(d) + " " + ago(d.last), "해제",
+                            () => revoke(d))));
+            if (!list.waiting.length) $("waiting").append(item("없음"));
+            if (!list.mine.length) $("mine").append(item("없음"));
+        }
+
+        function revoke (d)
+        {
+            if (confirm(d.name + " 기기를 해제할까요?")) {
+                postDevices("revoke", {id: d.id});
+            }
+        }
+
+        function item (title, detail, label, action)
+        {
+            const li = document.createElement("li");
+            const b = document.createElement("b");
+            b.textContent = title;
+            li.append(b);
+            if (detail) li.append(" " + detail + " ");
+            if (!label) return li;
+            const button = document.createElement("button");
+            button.textContent = label;
+            button.onclick = action;
+            li.append(button);
+            return li;
+        }
+
+        function spec (d)
+        {
+            const size = d.width || d.height ?
+                    (d.width || "") + "x" + (d.height || "") : "";
+            return [size, d.format].filter(s => s).join(" ");
+        }
+
+        // Only a device unused for an hour or more says so
+        function ago (time)
+        {
+            const hours = Math.floor((Date.now() / 1000 - time) / 3600);
+            if (hours < 1) return "";
+            return (hours < 24 ? hours + "시간" : Math.floor(hours / 24) + "일") +
+                    " 미사용";
+        }
+
+        check();
+        </script>
+        </body></html>
+        HTML
+    end
+end

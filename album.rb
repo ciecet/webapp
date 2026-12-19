@@ -1,12 +1,14 @@
 require 'json'
 require_relative 'webapp'
 require_relative 'imageconverter'
+require_relative 'albumpage'
 
 # Photo frame for browsers and paired devices; ALBUM-PROTOCOL.md has the
 # requests. Each account gets its own numbered sequence of photos picked
 # from a folder, a new one whenever INTERVAL has passed.
 # Clients ask for the current number, look back through the last few, and
-# fetch each photo.
+# fetch each photo. The album itself (GET <album>) is the page for browsers,
+# in albumpage.rb.
 #
 # All of it lives in memory: after a restart the numbers start over at 1.
 class Album
@@ -37,6 +39,10 @@ class Album
 
         (history, remain) = sequence(user)
         case path
+        in []
+            base = ctx.vars['BASE_PATH'].map { |s| "/#{s}" }.join
+            ctx.reply 200, "Content-Type: text/html; charset=utf-8"
+            ctx.io.write AlbumPage.html(base, ctx.vars['SESSION_HTML'].to_s)
         in ["current"]
             raise WebApp::NotFound, "no photo yet" if history.empty?
             describe ctx, history.last, history, remain
