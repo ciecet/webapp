@@ -2,8 +2,8 @@ require 'json'
 require 'rack'
 
 # The /album page. The photo and its text fill the window; a panel shows up
-# while the mouse moves, to step through the kept photos and to allow or
-# revoke devices. It makes the same requests as a device
+# while the mouse moves or a key steps, to step through the kept photos and
+# to allow or revoke devices. It makes the same requests as a device
 # (ALBUM-PROTOCOL.md), with the login cookie instead of a token. A browser
 # paired as a device (devices.rb) gets the page too, with a button to
 # unpair instead of the device lists.
@@ -48,12 +48,19 @@ module AlbumPage
         #devices h3 { margin: 10px 0 4px; font-size: 14px; }
         #devices ul { margin: 0; padding-left: 18px; }
         #devices b { font-size: 16px; letter-spacing: 1px; }
+        #range { position: fixed; left: 0; right: 0; bottom: 36px;
+                text-align: center; }
+        #range button { min-width: 32px; margin: 0 1px; padding: 3px;
+                border: 0; color: #eee; background: rgba(0, 0, 0, 0.6); }
+        #range .on { color: #000; background: #8cf; }
+        #range .wait { opacity: 0.5; }
         </style>
         </head><body>
         <img id="photo" alt="">
         <div id="text"></div>
         <button id="prev" class="panel side">&#9664;</button>
         <button id="next" class="panel side">&#9654;</button>
+        <div id="range" class="panel"></div>
         <div id="devices" class="panel">
           <div><span id="where"></span> <button id="newest">최신</button>
             #{login}</div>
@@ -66,7 +73,9 @@ module AlbumPage
         const SHOWN = 3000;     // ms the panel stays after the mouse stops
 
         const $ = (id) => document.getElementById(id);
-        let shown = null;       // number on the screen
+        let wanted = null;      // number to show, set by input and by time
+        let loaded = null;      // number whose photo is on the screen
+        let loading = false;
         let current = null;     // {number, remain, kept} as last answered
         let lastInput = 0;
         let checkTimer = null;
@@ -85,38 +94,86 @@ module AlbumPage
             return current.number - current.kept + 1;
         }
 
-        function photoUrl (number)
+        async function photo (number)
         {
             const w = Math.round(innerWidth * devicePixelRatio);
             const h = Math.round(innerHeight * devicePixelRatio);
-            return base + "/" + number + "/photo?width=" + w + "&height=" + h;
+            const res = await fetch(base + "/" + number + "/photo?width=" +
+                    w + "&height=" + h);
+            if (!res.ok) throw new Error("photo " + number + ": " + res.status);
+            return res.blob();
         }
 
-        // The photo and its text change together, once the image is ready
-        async function show (number)
+        // What to show changes at once; the photo follows
+        function want (number)
         {
-            const info = await get("/" + number);
-            if (!info) return;
-            const img = new Image();
-            img.src = photoUrl(number);
-            await img.decode();
-            $("photo").src = img.src;
-            $("text").textContent = info.text;
-            shown = number;
-            current = info.current;
+            wanted = number;
+            redraw();
+            load();
+        }
+
+        // One request at a time, then on to wherever wanted went meanwhile:
+        // a photo passed by on the way is not shown. One that fails shows
+        // as failed, and the numbers go on as usual.
+        async function load ()
+        {
+            if (loading) return;
+            loading = true;
+            while (wanted !== null && loaded !== wanted) {
+                const n = wanted;
+                let url = null;
+                try {
+                    const [info, blob] = await Promise.all([get("/" + n),
+                            photo(n)]);
+                    if (!info) throw new Error(n + " is not kept");
+                    url = URL.createObjectURL(blob);
+                    const img = new Image();
+                    img.src = url;
+                    await img.decode();
+                    current = info.current;
+                    if (n !== wanted) continue;
+                    const old = $("photo").src;
+                    $("photo").src = url;
+                    url = null;
+                    if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+                    $("text").textContent = info.text;
+                    loaded = n;
+                } catch (e) {
+                    console.error(e);
+                    if (n !== wanted) continue;
+                    $("photo").removeAttribute("src");
+                    $("text").textContent = n + "번 사진을 불러오지 못했습니다";
+                    loaded = n;
+                } finally {
+                    if (url) URL.revokeObjectURL(url);
+                }
+            }
+            loading = false;
             redraw();
         }
 
+        // The kept numbers, oldest to newest, with the wanted one marked;
+        // dimmed until its photo is on the screen
         function redraw ()
         {
-            $("where").textContent = shown + " / " + current.number;
-            $("prev").disabled = shown <= oldest();
-            $("next").disabled = shown >= current.number;
+            if (!current || wanted === null) return;
+            $("where").textContent = wanted + " / " + current.number;
+            $("prev").disabled = wanted <= oldest();
+            $("next").disabled = wanted >= current.number;
+            const cells = [];
+            for (let n = oldest(); n <= current.number; n++) {
+                const b = document.createElement("button");
+                b.textContent = n;
+                if (n === wanted) b.className = loaded === n ? "on" : "on wait";
+                b.onclick = () => go(n);
+                cells.push(b);
+            }
+            $("range").replaceChildren(...cells);
         }
 
         // Asks for the current number whenever remain runs out. Unless there
-        // was input in the last 5 seconds, moves one step on from the photo
-        // on the screen.
+        // was input in the last 5 seconds, moves one step on from the number
+        // wanted.
         async function check ()
         {
             let delay = 30;
@@ -124,12 +181,12 @@ module AlbumPage
                 const info = await get("/current");
                 if (info) {
                     current = info.current;
-                    if (shown === null) {
-                        await show(current.number);
+                    if (wanted === null) {
+                        want(current.number);
                     } else if (Date.now() - lastInput >= IDLE) {
-                        const step = Math.max(shown + 1, oldest());
-                        if (step <= current.number) await show(step);
-                    }
+                        const step = Math.max(wanted + 1, oldest());
+                        if (step <= current.number) want(step);
+                    } else if (wanted < oldest()) want(oldest());
                     redraw();
                     delay = current.remain + 1;
                 } else {
@@ -143,26 +200,23 @@ module AlbumPage
             checkTimer = setTimeout(check, delay * 1000);
         }
 
-        async function go (number)
+        function go (number)
         {
             lastInput = Date.now();
+            showPanel();
             if (!current || number < oldest() || number > current.number) {
                 return;
             }
-            try {
-                await show(number);
-            } catch (e) {
-                console.error(e);
-            }
+            want(number);
         }
 
-        $("prev").onclick = () => go(shown - 1);
-        $("next").onclick = () => go(shown + 1);
+        $("prev").onclick = () => go(wanted - 1);
+        $("next").onclick = () => go(wanted + 1);
         $("newest").onclick = () => go(current.number);
         document.onkeydown = (e) =>
         {
-            if (e.key === "ArrowLeft") go(shown - 1);
-            if (e.key === "ArrowRight") go(shown + 1);
+            if (e.key === "ArrowLeft") go(wanted - 1);
+            if (e.key === "ArrowRight") go(wanted + 1);
         };
 
         // The panel shows while the mouse moves, and stays while it is over
