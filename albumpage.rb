@@ -116,7 +116,8 @@ module AlbumPage
 
         // One request at a time, then on to wherever wanted went meanwhile:
         // a photo passed by on the way is not shown. One that fails shows
-        // as failed, and the numbers go on as usual.
+        // as failed, and the numbers go on as usual, unless the number is
+        // no longer kept: then on to one that is.
         async function load ()
         {
             if (loading) return;
@@ -142,7 +143,7 @@ module AlbumPage
                     loaded = n;
                 } catch (e) {
                     console.error(e);
-                    if (n !== wanted) continue;
+                    if (n !== wanted || await gone()) continue;
                     $("photo").removeAttribute("src");
                     $("text").textContent = n + "번 사진을 불러오지 못했습니다";
                     loaded = n;
@@ -152,6 +153,31 @@ module AlbumPage
             }
             loading = false;
             redraw();
+        }
+
+        // After a failed photo: true when wanted moved, as it was not kept
+        async function gone ()
+        {
+            try {
+                const info = await get("/current");
+                if (!info) return false;
+                answered(info.current);
+                return keep();
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // Into the kept range: after a server restart, the numbers start
+        // over below wanted
+        function keep ()
+        {
+            if (wanted > current.number) {
+                want(current.number);
+            } else if (wanted < oldest()) {
+                want(oldest());
+            } else return false;
+            return true;
         }
 
         function answered (c)
@@ -191,9 +217,9 @@ module AlbumPage
             $("range").replaceChildren(...cells);
         }
 
-        // Asks for the current number whenever remain runs out. Unless there
-        // was input in the last 5 seconds, moves one step on from the number
-        // wanted.
+        // Asks for the current number whenever remain runs out, and keeps
+        // wanted in the kept range. Unless there was input in the last 5
+        // seconds, moves one step on from the number wanted.
         async function check ()
         {
             let delay = 30;
@@ -203,10 +229,10 @@ module AlbumPage
                     answered(info.current);
                     if (wanted === null) {
                         want(current.number);
-                    } else if (Date.now() - lastInput >= IDLE) {
-                        const step = Math.max(wanted + 1, oldest());
-                        if (step <= current.number) want(step);
-                    } else if (wanted < oldest()) want(oldest());
+                    } else if (!keep() && Date.now() - lastInput >= IDLE &&
+                            wanted < current.number) {
+                        want(wanted + 1);
+                    }
                     redraw();
                     delay = current.remain + 1;
                 } else {
