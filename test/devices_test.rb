@@ -92,6 +92,15 @@ class DevicesTest < Minitest::Test
         assert_equal 404, request(@devices, "GET", "/").status
     end
 
+    def test_the_log_shows_what_a_device_sent
+        res = pair({"name" => "frame", "w" => 320, "height" => 240})
+        assert_match(/pair: [A-Z0-9]{6} waits as {name: "frame", height: 240}, ignoring w; sent {"name":"frame","w":320,"height":240}/,
+                res.errors)
+        assert_match(/pair: refused; sent {"name":""}/,
+                pair({"name" => ""}).errors)
+        assert_equal 200, pair({"name" => "거실 액자"}).status
+    end
+
     def test_waiting_device_gets_its_code
         answer = JSON.parse(pair.body)
         (res, seen) = as_device(answer["token"])

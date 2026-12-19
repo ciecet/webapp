@@ -20,6 +20,7 @@ class Devices
     CODE_AGE = 10*60                    # a waiting code expires
     WAITING = 20                        # at most this many wait at once
     LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars    # no I, O, 0, 1
+    FIELDS = %w(name width height format)   # of a pair request
 
     # formats: what a device may give as its format, none by default;
     # clock (anything with now) is there for the tests
@@ -63,6 +64,8 @@ class Devices
                 reply_json ctx, 403, {code: waiting[:code]}
                 :refused
             else
+                ctx.log "pair: unknown device token " +
+                        "(revoked, unpaired, or its code expired)"
                 unauthorized ctx
                 :refused
             end
@@ -77,10 +80,10 @@ class Devices
         in ["GET", []]
         in ["POST", ["allow"]]
             same_site ctx
-            allow json_body(ctx)["code"], user
+            allow ctx, json_body(ctx)["code"], user
         in ["POST", ["revoke"]]
             same_site ctx
-            revoke json_body(ctx)["id"], user
+            revoke ctx, json_body(ctx)["id"], user
         else
             raise WebApp::NotFound, "no such devices request"
         end
@@ -92,8 +95,11 @@ class Devices
 
     private
 
+    # What the device sent goes to the log, so that a missing or misspelt
+    # field shows there
     def start ctx
-        info = device_info(json_body(ctx))
+        body = json_body(ctx)
+        info = device_info(body)
         token = SecureRandom.hex(32)
         @lock.synchronize {
             expire
@@ -101,18 +107,34 @@ class Devices
             code = new_code
             @waiting[digest(token)] = info.merge(code:, since: @clock.now)
             reply_json ctx, 200, {token:, code:}
+            ignored = body.keys - FIELDS
+            ctx.log "pair: #{code} waits as #{info}" +
+                    (ignored.empty? ? "" : ", ignoring #{ignored.join(", ")}") +
+                    "; sent #{sent(ctx)}"
         }
+    rescue WebApp::BadRequest
+        ctx.log "pair: refused; sent #{sent(ctx)}"
+        raise
+    end
+
+    # The body comes as bytes; the log line is UTF-8
+    def sent ctx
+        body = ctx.content.to_s.dup.force_encoding("UTF-8").scrub
+        body[0, 300].gsub(/\s+/, " ")
     end
 
     def finish ctx
         token = bearer(ctx)
         key = token && digest(token)
         @lock.synchronize {
-            if key && @waiting.delete(key)
+            if key && (waiting = @waiting.delete(key))
+                ctx.log "pair: #{waiting[:code]} given up by the device"
                 ctx.reply 204
             elsif key && (device = @paired.delete(key))
                 @seen.delete(device[:id])
                 save
+                ctx.log "pair: #{describe(device)} of #{device[:user]} " +
+                        "unpaired itself"
                 ctx.reply 204
             else
                 unauthorized ctx
@@ -120,27 +142,36 @@ class Devices
         }
     end
 
-    def allow code, user
+    def allow ctx, code, user
         @lock.synchronize {
             expire
             (key, waiting) = @waiting.find { |_, w| w[:code] == code }
             raise WebApp::NotFound, "no device waits with #{code}" unless key
             @waiting.delete(key)
-            @paired[key] = waiting.slice(:name, :width, :height, :format).
+            device = waiting.slice(:name, :width, :height, :format).
                     merge(id: new_id, user:)
-            @seen[@paired[key][:id]] = @clock.now   # it was waiting just now
+            @paired[key] = device
+            @seen[device[:id]] = @clock.now     # it was waiting just now
             save
+            ctx.log "pair: #{user} allowed #{code}: #{describe(device)}"
         }
     end
 
-    def revoke id, user
+    def revoke ctx, id, user
         @lock.synchronize {
-            (key, _) = @paired.find { |_, d| d[:id] == id && d[:user] == user }
+            (key, device) = @paired.find { |_, d|
+                d[:id] == id && d[:user] == user
+            }
             raise WebApp::NotFound, "#{user} has no device #{id}" unless key
             @paired.delete(key)
             @seen.delete(id)
             save
+            ctx.log "pair: #{user} revoked #{describe(device)}"
         }
+    end
+
+    def describe device
+        "device #{device[:id]} #{device[:name].inspect}"
     end
 
     def listing user

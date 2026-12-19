@@ -85,6 +85,11 @@ class Context
         @body = body
     end
 
+    # A line in the server log, where errors go too
+    def log line
+        (env['rack.errors'] || $stderr).puts line
+    end
+
     def rack_response
         raise "No response from application" unless @replied
         return [@status, @headers, @body] if @body

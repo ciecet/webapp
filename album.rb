@@ -50,7 +50,7 @@ class Album
         in [/\A[1-9]\d*\z/ => n]
             describe ctx, entry(history, n), history, remain
         in [/\A[1-9]\d*\z/ => n, "photo"]
-            photo ctx, File.join(@folder, entry(history, n)[1])
+            photo ctx, *entry(history, n)
         else
             raise WebApp::NotFound, "no such album request"
         end
@@ -127,19 +127,34 @@ class Album
     end
 
     # The original as is, unless the query or the device's pairing asks for
-    # a size or a format; each comes from the query first
-    def photo ctx, path
-        device = ctx.vars['SESSION_DEVICE'] || {}
-        width = size(ctx, "width") || device[:width]
-        height = size(ctx, "height") || device[:height]
-        format = ctx.queries["format"] || device[:format]
+    # a size or a format; each comes from the query first. Each photo sent
+    # goes to the log: who asked, and what they got.
+    def photo ctx, number, rel
+        path = File.join(@folder, rel)
+        device = ctx.vars['SESSION_DEVICE']
+        paired = device || {}
+        width = size(ctx, "width") || paired[:width]
+        height = size(ctx, "height") || paired[:height]
+        format = ctx.queries["format"] || paired[:format]
         if format && !ImageConverter::FORMATS.include?(format)
             raise WebApp::BadRequest, "format #{format}"
         end
         raise WebApp::NotFound, "#{path} is gone" unless File.file?(path)
-        return WebApp::File.new(path).call(ctx) unless width || height || format
 
+        who = device ? "device #{device[:id]} #{device[:name].inspect}" :
+                "browser"
+        sent = "album: #{ctx.vars['SESSION_USER']} #{who}: photo #{number} " +
+                "#{rel.inspect}"
+        unless width || height || format
+            ctx.log "#{sent}: the original, #{File.size(path)} bytes"
+            return WebApp::File.new(path).call(ctx)
+        end
+
+        start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         (data, type) = @converter.convert(path, width:, height:, format:)
+        took = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+        ctx.log "#{sent}: #{width}x#{height} #{format || "own format"}, " +
+                "#{data.bytesize} bytes in #{took.round(2)}s"
         ctx.reply 200, "Content-Type: #{type}"
         ctx.io.write data
     end

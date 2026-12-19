@@ -98,7 +98,10 @@ class AlbumTest < Minitest::Test
 
     def test_photo_is_the_original_file
         text = info["text"]
-        assert_equal text, get("/1/photo").body
+        res = get("/1/photo")
+        assert_equal text, res.body
+        assert_match(/album: a@example.com browser: photo 1 "#{text}": the original, #{text.size} bytes/,
+                res.errors)
         assert_equal 404, get("/2/photo").status
     end
 

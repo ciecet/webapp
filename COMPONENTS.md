@@ -60,6 +60,9 @@ Ready-made bodies and responders:
 400/403/404 page. Any other exception answers with a 500 page. The message
 and the backtrace go to the log only.
 
+`ctx.log "line"` writes a line to the same log (for the service: its
+journal), e.g. what a client sent and what it got.
+
 ## Shared keys in `ctx.vars`
 
 Set by wrappers. Read them; write only the keys your own component owns.
