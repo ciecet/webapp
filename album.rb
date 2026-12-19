@@ -13,7 +13,8 @@ require_relative 'albumpage'
 # All of it lives in memory: after a restart the numbers start over at 1.
 class Album
     KEPT = 10                               # numbers answered per account
-    INTERVAL = 10*60                        # a new photo after this
+    INTERVAL = 10                           # a new photo after this; a few
+                                            # minutes, once it is all built
     IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i    # as MediaBrowser shows them
     LIST_AGE = 24*60*60                     # walk the folder once a day
     TEXT_SIZE = 1024                        # bytes, as the protocol says
