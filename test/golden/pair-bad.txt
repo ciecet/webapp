@@ -1,0 +1,7 @@
+POST /album/pair
+json: {"name":""}
+status: 400
+content-type: text/html
+body-size: 80
+---
+<html><title>400 Bad Request</title><body><h1>400 Bad Request</h1></body></html>

@@ -15,11 +15,12 @@ class Album
     IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i    # as MediaBrowser shows them
     LIST_AGE = 24*60*60                     # walk the folder once a day
     TEXT_SIZE = 1024                        # bytes, as the protocol says
-    FORMATS = %w(jpeg png webp)             # that a client can ask for
 
+    # devices (Devices) are listed and allowed from the album's pages;
     # clock (anything with now) and random are there for the tests
-    def initialize dir, clock: Time, random: Random
+    def initialize dir, devices: nil, clock: Time, random: Random
         @folder = File.expand_path(dir)
+        @devices = devices
         @clock = clock
         @random = random
         @lock = Mutex.new
@@ -31,9 +32,11 @@ class Album
 
     def call ctx
         user = ctx.vars['SESSION_USER'] or raise WebApp::Forbidden, "no user"
-        (history, remain) = sequence(user)
+        path = ctx.vars['APP_PATH']
+        return manage_devices(ctx, user, path.drop(1)) if path[0] == "devices"
 
-        case ctx.vars['APP_PATH']
+        (history, remain) = sequence(user)
+        case path
         in ["current"]
             raise WebApp::NotFound, "no photo yet" if history.empty?
             describe ctx, history.last, history, remain
@@ -107,12 +110,23 @@ class Album
         })
     end
 
-    # The original as is, unless the query asks for a size or a format
+    # Pairing is a browser's job: a device can't allow others
+    def manage_devices ctx, user, op
+        raise WebApp::NotFound, "no devices here" unless @devices
+        if ctx.vars['SESSION_DEVICE']
+            raise WebApp::Forbidden, "devices are managed from a browser"
+        end
+        @devices.manage ctx, user, op
+    end
+
+    # The original as is, unless the query or the device's pairing asks for
+    # a size or a format; each comes from the query first
     def photo ctx, path
-        width = size(ctx, "width")
-        height = size(ctx, "height")
-        format = ctx.queries["format"]
-        if format && !FORMATS.include?(format)
+        device = ctx.vars['SESSION_DEVICE'] || {}
+        width = size(ctx, "width") || device[:width]
+        height = size(ctx, "height") || device[:height]
+        format = ctx.queries["format"] || device[:format]
+        if format && !ImageConverter::FORMATS.include?(format)
             raise WebApp::BadRequest, "format #{format}"
         end
         raise WebApp::NotFound, "#{path} is gone" unless File.file?(path)

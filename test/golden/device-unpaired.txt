@@ -1,0 +1,6 @@
+GET /album/current
+bearer: token
+status: 401
+www-authenticate: Bearer
+body-size: 0
+---

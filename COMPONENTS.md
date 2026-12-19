@@ -66,7 +66,8 @@ Set by wrappers. Read them; write only the keys your own component owns.
 
 | key | set by | meaning |
 |---|---|---|
-| `SESSION_USER` | `Session` | logged-in e-mail; unset when anonymous |
+| `SESSION_USER` | `Session` | logged-in e-mail; unset when anonymous. For a paired device, the account that allowed it |
+| `SESSION_DEVICE` | `Devices.grant` (called by `Session`) | the request comes from a paired device: `{id:, name:, width:, height:, format:, user:}` as it paired; unset for browsers |
 | `SESSION_HTML` | `Session` | login/logout link to put on pages |
 | `LINK_GRANTED` | `SignedLink.grant` (called by `Session`) | the request carries a valid signed link for exactly this path and `o=`; skip your own access checks |
 
@@ -75,7 +76,8 @@ Set by wrappers. Read them; write only the keys your own component owns.
 | | |
 |---|---|
 | `WebApp::AppMap.new("/a" => app, ...)` | route by leading path segments; moves the matched part from APP_PATH to BASE_PATH |
-| `Session.new(app, users: nil)` | Google login. With `users`, only those e-mails get in; without, anonymous visitors pass through |
+| `Session.new(app, users: nil, devices: nil)` | Google login. With `users`, only those e-mails get in; without, anonymous visitors pass through. With `devices`, a request with a device's token gets in as that device, before anything else |
+| `Devices.new(name, formats: [])` | devices paired by a code, each with a name and optionally a width, height and format (one of `formats`), saved as `<name>.devices.json` in the state directory. Mount it at `<app>/pair`, ahead of `<app>`; give it to `Session` as `devices:`; call `manage(ctx, user, op)` from the app's pages |
 | `SignedLink.query(path, op = nil)` | `"o=..&exp=..&sig=.."`: a link that opens `path` (decoded, no leading `/`) without login for 24h |
 | `WebApp.state_dir` | private directory for state that must survive restarts |
 | `ImageConverter.new.convert(path, width:, height:, format:)` | `[data, type]`: the image turned upright, shrunk to fit (a missing side is free), in a format (`jpeg`, `png`, ...; missing: its own). The last 10 results stay in memory |

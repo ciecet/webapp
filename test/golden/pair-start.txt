@@ -1,0 +1,7 @@
+POST /album/pair
+json: {"name":"test frame","width":20,"height":20,"format":"jpeg"}
+status: 200
+content-type: application/json
+body-size: 92
+---
+{"token":"TOKEN","code":"CODE"}

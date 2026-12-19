@@ -8,6 +8,7 @@ require 'rack/mime'
 # afford.
 class ImageConverter
     CACHED = 10
+    FORMATS = %w(jpeg png webp)     # what clients may ask for, besides own
 
     def initialize
         @lock = Mutex.new           # guards @results

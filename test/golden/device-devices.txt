@@ -1,0 +1,7 @@
+GET /album/devices
+bearer: token
+status: 403
+content-type: text/html
+body-size: 76
+---
+<html><title>403 Forbidden</title><body><h1>403 Forbidden</h1></body></html>

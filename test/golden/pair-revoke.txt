@@ -1,0 +1,8 @@
+POST /album/devices/revoke
+origin: https://ciecet.net
+json: {"id":"ID"}
+status: 200
+content-type: application/json
+body-size: 24
+---
+{"waiting":[],"mine":[]}

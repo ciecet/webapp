@@ -1,0 +1,7 @@
+GET /album/current
+bearer: token
+status: 200
+content-type: application/json
+body-size: 96
+---
+{"number":1,"text":"sub/two.png","types":["photo"],"current":{"number":1,"remain":REMAIN,"kept":1}}

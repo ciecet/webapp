@@ -29,9 +29,11 @@ class Session
         {}
     end
 
-    def initialize app, users: nil, timeout: DEFAULT_TIMEOUT
+    # devices (Devices) lets paired devices in by their token
+    def initialize app, users: nil, devices: nil, timeout: DEFAULT_TIMEOUT
         @app = app
         @users = users
+        @devices = devices
         @timeout = timeout
     end
 
@@ -63,6 +65,12 @@ class Session
             ctx.vars['BASE_PATH'].join("/").to_http})
         curl = %(https://#{ctx.vars['HOST_ADDR']}/#{
             (ctx.vars['BASE_PATH'] + ctx.vars['APP_PATH']).join("/").to_http})
+
+        # a device's token goes before anything else (see devices.rb)
+        case @devices&.grant(ctx)
+        when :granted then return @app.call(ctx)
+        when :refused then return
+        end
 
         # a signed link opens its one path without login (see signedlink.rb)
         return @app.call(ctx) if SignedLink.grant(ctx)

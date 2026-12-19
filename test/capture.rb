@@ -9,18 +9,26 @@
 require 'net/http'
 require 'digest'
 require 'fileutils'
+require 'json'
 require_relative 'fixtures'
 
 module Capture
     ADMIN = "testuser=#{Fixtures::ADMIN}"
     GUEST = "testuser=#{Fixtures::GUEST}"
     INVITE = "#{ADMIN}; invitee=#{Fixtures::GUEST}"
+    ORIGIN = "https://ciecet.net"
     KEEP_HEADERS = %w(content-type location set-cookie content-range
-                      cache-control accept-ranges last-modified)
+                      cache-control accept-ranges last-modified
+                      www-authenticate)
+    PAIR = {name: "test frame", width: 20, height: 20, format: "jpeg"}
 
-    # [name, method, path, {cookie:, range:, ims:, body:, save_sid:, use_sid:, omit_body:, save_links:}]
+    # [name, method, path, {cookie:, range:, ims:, body:, save_sid:, use_sid:, omit_body:, save_links:,
+    #                       json:, bearer:, origin:, save_json:}]
     # path may be a lambda (links, sid) -> path, using links saved from an
     # earlier page (save_links: {name => /href="(...)"/}) or the saved sid.
+    # json is a body to send as JSON, or a lambda (links) -> body.
+    # save_json: {name => [keys...]} saves a value of a JSON answer into
+    # links, and bearer: name sends it as a token (a String is sent as is).
     REQUESTS = [
         # browsing and access control (read-only)
         ["media-root-admin",  "GET", "/media/", cookie: ADMIN, save_links: {
@@ -105,6 +113,29 @@ module Capture
         ["album-bad-number",  "GET", "/album/01", cookie: ADMIN],
         ["album-anon",        "GET", "/album/current"],
 
+        # pairing: a device waits, is allowed, fetches, is revoked
+        ["pair-start",        "POST", "/album/pair", json: PAIR,
+            save_json: {token: ["token"], code: ["code"]}],
+        ["pair-waiting",      "GET", "/album/current", bearer: :token],
+        ["pair-list",         "GET", "/album/devices", cookie: ADMIN],
+        ["pair-allow-cross",  "POST", "/album/devices/allow", cookie: ADMIN,
+            json: ->(l) { {code: l[:code]} }],
+        ["pair-allow",        "POST", "/album/devices/allow", cookie: ADMIN,
+            origin: ORIGIN, json: ->(l) { {code: l[:code]} },
+            save_json: {id: ["mine", 0, "id"]}],
+        ["device-current",    "GET", "/album/current", bearer: :token],
+        ["device-photo",      "GET", "/album/1/photo", bearer: :token],
+        ["device-devices",    "GET", "/album/devices", bearer: :token],
+        ["pair-revoke",       "POST", "/album/devices/revoke", cookie: ADMIN,
+            origin: ORIGIN, json: ->(l) { {id: l[:id]} }],
+        ["device-revoked",    "GET", "/album/current", bearer: :token],
+        ["pair-again",        "POST", "/album/pair", json: {name: "second"},
+            save_json: {token: ["token"]}],
+        ["pair-unpair",       "DELETE", "/album/pair", bearer: :token],
+        ["device-unpaired",   "GET", "/album/current", bearer: :token],
+        ["device-unknown",    "GET", "/album/current", bearer: "nonsense"],
+        ["pair-bad",          "POST", "/album/pair", json: {name: ""}],
+
         # access-control changes (these mutate the fixture tree)
         ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
         ["ac-grant",          "GET", "/media/private/secret.txt?a=1&o=ac&m=r", cookie: INVITE],
@@ -124,26 +155,39 @@ module Capture
             REQUESTS.each { |(name, method, path, opts)|
                 opts ||= {}
                 path = path.call(links, sid) if path.respond_to?(:call)
-                req = Net::HTTPGenericRequest.new(method, !!opts[:body], true, path)
+                json = opts[:json]
+                json = json.call(links) if json.respond_to?(:call)
+                req = Net::HTTPGenericRequest.new(method, !!(opts[:body] || json), true, path)
                 req["Host"] = "ciecet.net"
                 req["Connection"] = "close"
                 cookie = [opts[:cookie], (opts[:use_sid] && sid && "sid=#{sid}")].compact
                 req["Cookie"] = cookie.join("; ") unless cookie.empty?
                 req["Range"] = opts[:range] if opts[:range]
                 req["If-Modified-Since"] = opts[:ims] if opts[:ims]
+                req["Origin"] = opts[:origin] if opts[:origin]
+                if (bearer = opts[:bearer])
+                    req["Authorization"] = "Bearer #{bearer.is_a?(Symbol) ? links[bearer] : bearer}"
+                end
                 if opts[:body]
                     req["Content-Type"] = "application/x-www-form-urlencoded"
                     req.body = opts[:body]
+                end
+                if json
+                    req["Content-Type"] = "application/json"
+                    req.body = JSON.generate(json)
                 end
                 res = http.request(req)
                 (opts[:save_links] || {}).each { |k, re|
                     links[k] = res.body.to_s[re, 1] or raise "#{name}: no link #{k}"
                 }
+                (opts[:save_json] || {}).each { |k, keys|
+                    links[k] = JSON.parse(res.body.to_s).dig(*keys) or raise "#{name}: no #{k}"
+                }
                 if opts[:save_sid]
                     sid = res.get_fields("set-cookie").to_a.join[/sid=(\w+)/, 1]
                 end
                 File.write(File.join(outdir, "#{name}.txt"),
-                    render(method, path, opts, res))
+                    render(method, path, opts.merge(json: json), res))
             }
         }
     end
@@ -152,6 +196,9 @@ module Capture
         out = +"#{method} #{path}\n"
         out << "range: #{opts[:range]}\n" if opts[:range]
         out << "if-modified-since: #{opts[:ims]}\n" if opts[:ims]
+        out << "origin: #{opts[:origin]}\n" if opts[:origin]
+        out << "bearer: #{opts[:bearer]}\n" if opts[:bearer]
+        out << "json: #{JSON.generate(opts[:json])}\n" if opts[:json]
         out << "status: #{res.code}\n"
         KEEP_HEADERS.each { |h|
             # identical repeats count once: nginx adds its own Accept-Ranges
@@ -173,6 +220,10 @@ module Capture
         out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE").
             gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG").
             gsub(/"remain":\d+/, '"remain":REMAIN').
+            gsub(/"token":"\h{64}"/, '"token":"TOKEN"').
+            gsub(/"code":"[A-Z0-9]{6}"/, '"code":"CODE"').
+            gsub(/"id":"\h{8}"/, '"id":"ID"').
+            gsub(/"last":\d+/, '"last":LAST').
             gsub(/^last-modified: .*$/, "last-modified: <date>")
     end
 

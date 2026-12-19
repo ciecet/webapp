@@ -1,0 +1,7 @@
+GET /album/current
+bearer: token
+status: 403
+content-type: application/json
+body-size: 17
+---
+{"code":"CODE"}

@@ -1,0 +1,203 @@
+#!/usr/bin/env ruby
+# Devices: pairing, the token checks Session makes with it, and the
+# requests of the app's pages; on a clock the tests move by hand.
+#
+#   ruby test/devices_test.rb
+require 'minitest/autorun'
+require 'tmpdir'
+require 'fileutils'
+require 'json'
+require 'rack'
+
+# Session reads its state directory when loaded
+STATE = Dir.mktmpdir("devices-test-")
+ENV['WEBAPP_STATE_DIR'] = STATE
+Minitest.after_run { FileUtils.rm_rf STATE }
+require_relative '../devices'
+require_relative '../session'
+
+class DevicesTest < Minitest::Test
+    Clock = Struct.new(:now)
+    USER = "a@example.com"
+    FILE = File.join(STATE, "test.devices.json")
+
+    def setup
+        FileUtils.rm_f FILE
+        @clock = Clock.new(Time.at(1_000_000))
+        @devices = Devices.new("test", formats: %w(jpeg png), clock: @clock)
+    end
+
+    def request app, method, path, body: nil, token: nil, origin: nil
+        env = {method: method, input: body && JSON.generate(body)}
+        env["CONTENT_TYPE"] = "application/json" if body
+        env["HTTP_AUTHORIZATION"] = "Bearer #{token}" if token
+        env["HTTP_ORIGIN"] = origin if origin
+        env["HTTP_HOST"] = "ciecet.net"
+        Rack::MockRequest.new(WebApp::RackApp.new(app)).request(method,
+                path, env)
+    end
+
+    def pair body = {"name" => "frame"}
+        request(@devices, "POST", "/", body:)
+    end
+
+    def unpair token
+        request(@devices, "DELETE", "/", token:)
+    end
+
+    # What the app behind Session sees of a device's request
+    def as_device token
+        seen = nil
+        probe = ->(ctx) {
+            seen = ctx.vars.slice('SESSION_USER', 'SESSION_DEVICE')
+            ctx.reply 200
+        }
+        session = Session.new(probe, users: [USER], devices: @devices)
+        [request(session, "GET", "/current", token:), seen]
+    end
+
+    def manage method, op = nil, body: nil, user: USER,
+            origin: "https://ciecet.net"
+        app = ->(ctx) { @devices.manage(ctx, user, ctx.vars['APP_PATH']) }
+        request(app, method, "/#{op}", body:, origin:)
+    end
+
+    def allow code, **opts
+        manage("POST", "allow", body: {"code" => code}, **opts)
+    end
+
+    def paired body = {"name" => "frame"}
+        token = JSON.parse(pair(body).body)["token"]
+        allow(JSON.parse(as_device(token)[0].body)["code"])
+        token
+    end
+
+    def test_pair_gives_a_token_and_a_code
+        res = pair
+        assert_equal 200, res.status
+        answer = JSON.parse(res.body)
+        assert_match(/\A\h{64}\z/, answer["token"])
+        assert_match(/\A[A-HJ-NP-Z2-9]{6}\z/, answer["code"])
+        refute_equal answer["code"], JSON.parse(pair.body)["code"]
+    end
+
+    def test_bad_pair_requests
+        [{}, {"name" => ""}, {"name" => "x" * 41}, {"name" => 3},
+                {"name" => "f", "width" => 0},
+                {"name" => "f", "height" => "400"},
+                {"name" => "f", "format" => "gif"}].each { |body|
+            assert_equal 400, pair(body).status, body.inspect
+        }
+        assert_equal 400, request(@devices, "POST", "/", body: [1]).status
+        assert_equal 404, request(@devices, "GET", "/").status
+    end
+
+    def test_waiting_device_gets_its_code
+        answer = JSON.parse(pair.body)
+        (res, seen) = as_device(answer["token"])
+        assert_equal 403, res.status
+        assert_equal({"code" => answer["code"]}, JSON.parse(res.body))
+        assert_nil seen
+    end
+
+    def test_unknown_token
+        (res, seen) = as_device("nonsense")
+        assert_equal 401, res.status
+        assert_equal "Bearer", res.headers["www-authenticate"]
+        assert_nil seen
+    end
+
+    def test_allowed_device_acts_for_the_user
+        token = paired({"name" => "frame", "width" => 800, "height" => 400,
+                "format" => "jpeg"})
+        (res, seen) = as_device(token)
+        assert_equal 200, res.status
+        assert_equal USER, seen['SESSION_USER']
+        device = seen['SESSION_DEVICE']
+        assert_equal ["frame", 800, 400, "jpeg"],
+                device.values_at(:name, :width, :height, :format)
+    end
+
+    def test_allow_needs_this_site_and_a_waiting_code
+        code = JSON.parse(pair.body)["code"]
+        assert_equal 403, allow(code, origin: nil).status
+        assert_equal 403, allow(code, origin: "https://example.com").status
+        assert_equal 404, allow("AAAAAA").status
+        assert_equal 200, allow(code).status
+        assert_equal 404, allow(code).status
+    end
+
+    def test_listing
+        answer = JSON.parse(pair({"name" => "new", "width" => 10}).body)
+        token = paired({"name" => "mine"})
+        as_device(token)
+        list = JSON.parse(manage("GET").body)
+        assert_equal [{"code" => answer["code"], "name" => "new",
+                "width" => 10}], list["waiting"]
+        assert_equal ["mine"], list["mine"].map { |d| d["name"] }
+        assert_equal @clock.now.to_i, list["mine"][0]["last"]
+        assert_equal [], JSON.parse(manage("GET", user: "b@x").body)["mine"]
+    end
+
+    # Not seen since the start (a restart): unused since then at least
+    def test_listing_after_a_restart
+        start = @clock.now
+        paired({"name" => "mine"})
+        @clock.now += 7200
+        @devices = Devices.new("test", formats: %w(jpeg png), clock: @clock)
+        @clock.now += 3600
+        list = JSON.parse(manage("GET").body)
+        assert_equal (start + 7200).to_i, list["mine"][0]["last"]
+    end
+
+    def test_revoke
+        token = paired
+        id = JSON.parse(manage("GET").body)["mine"][0]["id"]
+        revoke = ->(user) {
+            manage("POST", "revoke", body: {"id" => id}, user:)
+        }
+        assert_equal 404, revoke.("b@example.com").status
+        assert_equal 200, revoke.(USER).status
+        assert_equal 401, as_device(token)[0].status
+    end
+
+    def test_unpair
+        waiting = JSON.parse(pair.body)["token"]
+        assert_equal 204, unpair(waiting).status
+        assert_equal 401, as_device(waiting)[0].status
+
+        token = paired
+        assert_equal 204, unpair(token).status
+        assert_equal 401, as_device(token)[0].status
+        assert_equal 401, unpair(token).status
+        assert_equal [], JSON.parse(File.read(FILE))
+    end
+
+    def test_a_code_lasts_ten_minutes
+        token = JSON.parse(pair.body)["token"]
+        @clock.now += Devices::CODE_AGE - 1
+        assert_equal 403, as_device(token)[0].status
+        @clock.now += 1
+        assert_equal 401, as_device(token)[0].status
+    end
+
+    def test_at_most_twenty_wait
+        first = JSON.parse(pair.body)["token"]
+        Devices::WAITING.times { pair }
+        assert_equal 401, as_device(first)[0].status
+    end
+
+    def test_paired_devices_survive_a_restart
+        token = paired
+        assert_equal 0600, File.stat(FILE).mode & 0777
+        refute_includes File.read(FILE), token
+        @devices = Devices.new("test", formats: %w(jpeg png), clock: @clock)
+        assert_equal 200, as_device(token)[0].status
+    end
+
+    def test_without_a_token_session_goes_on_as_before
+        session = Session.new(->(ctx) { ctx.reply 200 }, users: [USER],
+                devices: @devices)
+        assert_equal 302, request(session, "GET", "/current").status
+    end
+end

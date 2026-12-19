@@ -5,9 +5,8 @@ What a photo-frame device needs to talk to the album at
 once, then shows what the server picked, and can look back through the
 recent ones.
 
-The server side is not built yet: this document comes first. Everything
-above "Notes for device makers" describes the server. That last section is
-reference only: one way a device could behave, not a rule.
+Everything above "Notes for device makers" describes the server. That
+last section is reference only: one way a device could behave, not a rule.
 
 ## How it works
 

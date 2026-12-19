@@ -1,0 +1,7 @@
+GET /album/1/photo
+bearer: token
+status: 200
+content-type: image/jpeg
+body-size: 292
+---
+sha256: 7e4f32690175a443d1dc52446714c4a87827dba5cdb485b4593d8fc40ca72070

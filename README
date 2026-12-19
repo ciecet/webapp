@@ -5,6 +5,7 @@ USAGE
                 (Un)comment lines to connect a feature or switch servers.
     run2.rb     example of a second instance with its own map (SCGI).
     COMPONENTS.md  how to write a component: the ctx API, shared keys, helpers.
+    ALBUM-PROTOCOL.md  how a photo-frame device talks to /album.
 
     Applications are objects with call(ctx); see webapp.rb.
     WebApp::RackApp.new(app) makes a Rack application of one, so it runs
@@ -21,9 +22,11 @@ TESTS
 
     ruby test/album_test.rb
     ruby test/imageconverter_test.rb
+    ruby test/devices_test.rb
 
-    Album's numbered sequence over time, on a clock the test moves, and
-    ImageConverter's sizes, formats and cache.
+    Album's numbered sequence over time, on a clock the test moves;
+    ImageConverter's sizes, formats and cache; pairing with Devices, and
+    the token checks Session makes with it.
 
 REQUIRED COMPONENTS
 

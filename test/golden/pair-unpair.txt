@@ -1,0 +1,5 @@
+DELETE /album/pair
+bearer: token
+status: 204
+body-size: 0
+---

@@ -1,0 +1,7 @@
+POST /album/pair
+json: {"name":"second"}
+status: 200
+content-type: application/json
+body-size: 92
+---
+{"token":"TOKEN","code":"CODE"}

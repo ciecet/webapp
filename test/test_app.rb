@@ -8,16 +8,23 @@ require_relative '../webapp'
 require_relative '../session'
 require_relative '../mediabrowser'
 require_relative '../album'
+require_relative '../devices'
 require_relative 'fixtures'
 
 module TestApp
     class FakeSession
-        def initialize app
+        def initialize app, devices: nil
             @app = app
+            @devices = devices
         end
 
+        # device tokens and signed links as Session does
         def call ctx
-            return @app.call(ctx) if SignedLink.grant(ctx)    # as Session does
+            case @devices&.grant(ctx)
+            when :granted then return @app.call(ctx)
+            when :refused then return
+            end
+            return @app.call(ctx) if SignedLink.grant(ctx)
             user = ctx.cookies["testuser"]
             ctx.vars['SESSION_USER'] = user
             ctx.vars['SESSION_HTML'] = user ? "[#{user}]" : ""
@@ -47,14 +54,16 @@ module TestApp
         # The clock stands still, so the sequence stays at number 1 during
         # a run.
         clock = Struct.new(:now).new(0)
+        devices = Devices.new("album", formats: ImageConverter::FORMATS)
         album = Album.new(File.join(media, "album"),
-                clock:, random: Random.new(1))
+                devices:, clock:, random: Random.new(1))
 
         WebApp::AppMap.new \
             "/media" => FakeSession.new(MediaBrowser.new(media, [Fixtures::ADMIN])),
             "/files" => WebApp::Dir.new(media),
             "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users:),
-            "/album" => FakeSession.new(album),
+            "/album/pair" => devices,       # before "/album", as in run.rb
+            "/album" => FakeSession.new(album, devices:),
             "/echo" => Echo.new,
             "/dump" => WebApp::Dump.new,
             "/cgi" => WebApp::CGI.new(File.join(__dir__, "hello.cgi"))
