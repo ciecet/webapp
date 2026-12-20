@@ -85,9 +85,17 @@ module AlbumPage
         let checkTimer = null;
         let panelTimer = null;
 
+        // A paired browser whose pairing ended (revoked from elsewhere) goes
+        // back to the pairing page, for a new code
+        function checkPairing (res)
+        {
+            if (paired && res.status === 401) location.replace(base + "/pair");
+            return res;
+        }
+
         async function get (path)
         {
-            const res = await fetch(base + path);
+            const res = checkPairing(await fetch(base + path));
             if (res.status === 404) return null;
             if (!res.ok) throw new Error(path + ": " + res.status);
             return res.json();
@@ -107,7 +115,7 @@ module AlbumPage
                 const h = Math.round(innerHeight * devicePixelRatio);
                 url += "?width=" + w + "&height=" + h;
             }
-            const res = await fetch(url);
+            const res = checkPairing(await fetch(url));
             if (!res.ok) throw new Error("photo " + number + ": " + res.status);
             return res.blob();
         }
