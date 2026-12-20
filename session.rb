@@ -37,7 +37,9 @@ class Session
         @timeout = timeout
     end
 
-    # Credentials come from the environment (see README, SECRETS).
+    # Credentials come from the environment (see README, SECRETS). Every
+    # login comes back to the redirect URI, whichever path started it: only
+    # a place to come back to, from where session[:url] leads on.
     def Session.createClient
         Signet::OAuth2::Client.new(
                 :client_id => ENV['GOOGLE_CLIENT_ID'],
@@ -58,6 +60,12 @@ class Session
             File.open(tmp, "w", 0600) { |f| f.write JSON.generate(@@sessions) }
             File.rename tmp, DBFILE
         }
+    end
+
+    # A login is for all paths; whether its account may come in is each
+    # Session's own, on every request
+    def allowed? session
+        !@users || @users.include?(session[:user])
     end
 
     def call ctx
@@ -83,7 +91,7 @@ class Session
         # devices.rb)
         state = session && session[:state]
         logged_in = state == :authenticated &&
-                Time.now.to_i - session[:stime] < @timeout
+                Time.now.to_i - session[:stime] < @timeout && allowed?(session)
         if @devices && !ctx.queries["o"] && state != :trylogin && !logged_in
             case @devices.grant_cookie(ctx)
             when :granted
@@ -124,6 +132,13 @@ class Session
                     session[:state] = :anonymous
                     save
                     ctx.reply 302, %(Location: #{curl})
+                elsif !allowed?(session)
+                    # with the way out, to log in as another account
+                    ctx.log "403 #{session[:user]} is not allowed here"
+                    ctx.reply 403, "Content-Type: text/html; charset=utf-8"
+                    ctx.io.write %(<!DOCTYPE html><html><body>#{
+                        session[:user].to_s.to_html} is not allowed here. [<a
+                        href="?o=logout">logout</a>]</body></html>)
                 else
                     ctx.vars['SESSION_USER'] = session[:user]
                     ctx.vars['SESSION_HTML'] = %([<a href="?o=logout">logout</a>])
@@ -196,9 +211,11 @@ decoded_id_token
 =end
             token = client.decoded_id_token
             email = token["email"]
-            unless token["email_verified"] && (!@users || @users.include?(email))
+            # who it is only: its access is checked on each request (allowed?)
+            unless token["email_verified"]
                 session.replace :state => :anonymous
-                raise WebApp::Forbidden, "Authentication failed: #{email} is not allowed"
+                raise WebApp::Forbidden,
+                        "Authentication failed: #{email} is not verified"
             end
 
             session[:stime] = Time.now.to_i
