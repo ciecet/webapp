@@ -1,6 +1,6 @@
 # The application map used by the golden tests.
 #
-# Same building blocks as run.rb, pointed at the fixture tree. Google login
+# Same building blocks as etc/site.rb, pointed at the fixture tree. Google login
 # can't run locally, so /media and /album sit behind FakeSession, which
 # takes the user from a "testuser" cookie. /doc keeps the real Session to
 # cover its redirect flow up to the Google hand-off.
@@ -62,7 +62,7 @@ module TestApp
             "/media" => FakeSession.new(MediaBrowser.new(media, [Fixtures::ADMIN])),
             "/files" => WebApp::Dir.new(media),
             "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users:),
-            "/album/pair" => devices,       # before "/album", as in run.rb
+            "/album/pair" => devices,       # before "/album", as in etc/site.rb
             "/album" => FakeSession.new(album, devices:),
             "/echo" => Echo.new,
             "/dump" => WebApp::Dump.new,

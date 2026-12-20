@@ -1,7 +1,8 @@
 # Writing a component
 
 A component is any object with `call(ctx)`. One `ctx` is made per request.
-Put the component in its own file, then wire it up in `run.rb`.
+Put the component in its own file next to `run.rb`, then wire it up in an
+instance's `etc/site.rb`, which requires it by name.
 
 ```ruby
 # hello.rb
@@ -13,9 +14,9 @@ class Hello
     end
 end
 
-# run.rb
-require_relative 'hello'
-map = WebApp::AppMap.new(
+# etc/site.rb
+require 'hello'
+WebApp::AppMap.new(
     ...
     "/hello" => Hello.new,                       # /hello/... → Hello
     "/secret" => Session.new(Hello.new, users:), # same, login required
@@ -96,7 +97,7 @@ Set by wrappers. Read them; write only the keys your own component owns.
 
 ## Run and test
 
-- `run.rb`: one `require_relative` line and one map line per component.
+- `etc/site.rb`: one `require` line and one map line per component.
   Unused components stay there as commented lines.
 - `ruby test/golden.rb` replays `test/capture.rb` against `test/test_app.rb`
   on every server.

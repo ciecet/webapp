@@ -1,0 +1,34 @@
+#!/bin/bash
+# Puts a kept build into an instance: deploy ID ROOT
+# A new ROOT gets the build's app/, etc/ (a template to fill in) and var/,
+# and is not started. An existing one is stopped with its own bin/service,
+# its app/ replaced with a copy of the build's, and started again; its
+# etc/ and var/ stay as they are.
+set -euo pipefail
+
+fail ()
+{
+    echo "deploy: $*" >&2
+    exit 1
+}
+
+[ $# -eq 2 ] || { echo "usage: $0 ID ROOT" >&2; exit 2; }
+build=$(cd "$(dirname "$0")/../.." && pwd)/builds/$1
+root=$2
+[ -d "$build/app" ] || fail "no such build: $build"
+
+if [ ! -e "$root/app" ]; then
+    [ ! -e "$root/etc" ] || fail "$root has etc/ but no app/"
+    mkdir -p "$root"
+    cp -a "$build/app" "$build/etc" "$build/var" "$root/"
+    chmod -R u+w "$root/etc" "$root/var"
+    echo "deploy: fill in $root/etc, then: $root/app/bin/service start"
+    exit 0
+fi
+
+[ ! -L "$root/app" ] || fail "$root/app is a link; deploy replaces copies"
+"$root/app/bin/service" stop
+chmod -R u+w "$root/app"
+rm -rf "$root/app"
+cp -a "$build/app" "$root/app"
+"$root/app/bin/service" start

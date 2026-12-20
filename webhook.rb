@@ -1,6 +1,6 @@
 # Simple webhook: GET <path>/power|volu|vold sends TV IR keys via ./send.
 # Was served at /alexa. Not connected; to use it, uncomment its lines in
-# run.rb.
+# etc/site.rb.
 class WebHook
     def call ctx
         ctx.reply 200, "Content-Type: plain/text"

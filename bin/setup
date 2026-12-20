@@ -1,0 +1,43 @@
+#!/bin/bash
+# Lets the user's systemd manage this instance (see doc/SETUP.md): writes
+# a user unit named after NAME in etc/service.env, enables it, and records
+# the unit in etc/systemd, through which bin/service then starts and stops.
+# The unit holds this ROOT's path: after moving ROOT, run this again.
+set -euo pipefail
+
+fail ()
+{
+    echo "setup: $*" >&2
+    exit 1
+}
+
+ROOT=$(cd -L "$(dirname "$0")/../.." && pwd -L)
+NAME=$(sed -n 's/^NAME=//p' "$ROOT/etc/service.env" | tail -n 1)
+[ -n "$NAME" ] || fail "NAME is not set in etc/service.env"
+"$ROOT/app/bin/service" status >/dev/null &&
+        fail "$NAME is running; stop it first: $ROOT/app/bin/service stop"
+
+unit=$NAME.service
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+mkdir -p "$dir"
+cat > "$dir/$unit" <<EOF
+# Written by $ROOT/app/bin/setup
+[Unit]
+Description=webapp instance $NAME at $ROOT
+
+[Service]
+Type=notify
+NotifyAccess=all
+Delegate=yes
+KillMode=mixed
+ExecStart="$ROOT/app/bin/service" container-start
+ExecStop="$ROOT/app/bin/service" container-stop
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable "$unit"
+echo "$unit" > "$ROOT/etc/systemd"
+echo "setup: $unit installed in $dir"

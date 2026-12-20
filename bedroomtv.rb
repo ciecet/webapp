@@ -1,6 +1,6 @@
 # Alexa skill endpoint: bedroom TV remote (power, volume) via the IR
 # blaster reached by ./send (ssh to the Raspberry Pi, see README).
-# Not connected; to use it, uncomment its lines in run.rb. The path it
+# Not connected; to use it, uncomment its lines in etc/site.rb. The path it
 # was served at was never recorded.
 require 'json'
 

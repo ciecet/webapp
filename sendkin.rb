@@ -1,6 +1,6 @@
 # Send a web page to Kindle as PDF (bookmarklet at the bottom).
 # Needs curl, xvfb-run, wkhtmltopdf, zip and mutt. Was served at /sendkin.
-# Not connected; to use it, uncomment its lines in run.rb.
+# Not connected; to use it, uncomment its lines in etc/site.rb.
 require 'tmpdir'
 
 class SendKin

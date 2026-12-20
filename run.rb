@@ -1,43 +1,38 @@
 #!/usr/bin/env ruby
-# Puts the application together and runs it: which feature is served at
-# which path, and which server serves it. (Un)comment lines to connect a
-# feature or to switch servers.
+# Runs one instance: puts its application together from etc/site.rb and
+# serves it. ROOT is the directory that holds app/, where this file is
+# (/service in the container, see bin/service); etc/ and var/ there belong
+# to the instance.
+root = File.dirname(File.dirname(File.expand_path(__FILE__)))
+etc = File.join(root, "etc")
 
 # Secrets (see README): KEY=VALUE lines. Read first, since other files use
 # them when loaded; variables already in the environment win.
-env = File.expand_path("~/.config/webapp/env")
-File.foreach(env) { |l|
+File.foreach(File.join(etc, "secrets", "google.env")) { |l|
     next if l =~ /\A\s*(#|\z)/
     (k, v) = l.chomp.split("=", 2)
     ENV[k.strip] ||= v.to_s
-} if File.file?(env)
+}
 
-require_relative 'webapp'
-require_relative 'handlers'
-require_relative 'session'
-require_relative 'mediabrowser'
-require_relative 'album'
-require_relative 'devices'
-require_relative 'chad'
-# require_relative 'bedroomtv'      # Alexa: bedroom TV remote via IR
-# require_relative 'webhook'        # TV power/volume via IR
-# require_relative 'sendkin'        # web page to Kindle as PDF
+# State that must survive restarts (sessions, keys) is the instance's
+ENV['WEBAPP_STATE_DIR'] = File.join(root, "var")
 
-users = ["ciecet@gmail.com", "okie9090@gmail.com", "someone@example.com"]
-devices = Devices.new("album", formats: ImageConverter::FORMATS)
-album = Album.new("/home/ciecet/media/picture", devices:)
+# Files that may be deleted at any time (temporary files, caches) go to
+# var/tmp; programs started from here, such as ImageMagick, inherit TMPDIR
+tmp = File.join(root, "var", "tmp")
+Dir.mkdir(tmp) unless Dir.exist?(tmp)
+ENV['TMPDIR'] = tmp
 
-map = WebApp::AppMap.new(
-    "/media" => Session.new(MediaBrowser.new("/home/ciecet/media", users)),
-    "/test" => Session.new(WebApp::Dump.new, users:),    # shows request details
-    "/doc" => Session.new(WebApp::Dir.new("/home/ciecet/media/doc"), users:),
-    "/album/pair" => devices,   # before "/album": AppMap takes the first match
-    "/album" => Session.new(album, users:, devices:),   # photo frame
-    "/chad" => Chad.new,
-    # "/bedroomtv" => BedroomTv.new,
-    # "/alexa" => WebHook.new,
-    # "/sendkin" => SendKin.new,
-)
+# etc/site.rb requires the components next to this file by name
+$LOAD_PATH.unshift __dir__
+
+require 'webapp'
+require 'handlers'
+
+# Which feature is served at which path: etc/site.rb, whose last value is
+# the application
+site = File.join(etc, "site.rb")
+map = TOPLEVEL_BINDING.eval(File.read(site), site)
 app = WebApp::RackApp.new(map)
 app = Rack::ConditionalGet.new(app)     # 304 when a file hasn't changed
 # Let nginx send whole files (X-Accel-Redirect). Needs the nginx config in

@@ -1,0 +1,84 @@
+#!/bin/bash
+# Builds build/dist/{app,etc,var} from the files git tracks, as they are in
+# the working tree. With --keep, the tree must have no changes, and the
+# build is also kept, read-only, as ../builds/ID. ID is the v* tag on HEAD
+# (else the first 8 characters of the commit), a dash, and the first 12 of
+# the runtime image id.
+set -euo pipefail
+
+fail ()
+{
+    echo "build: $*" >&2
+    exit 1
+}
+
+keep=false
+case ${1:-} in
+--keep) keep=true ;;
+"") ;;
+*) echo "usage: $0 [--keep]" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."
+if $keep; then
+    git diff --quiet HEAD || fail "the working tree has changes"
+fi
+
+# The runtime image, built again only when its inputs change. The tag
+# keeps it from being pruned as unused.
+inputs=$(cat Containerfile Gemfile Gemfile.lock | sha256sum | cut -c 1-64)
+id=$(podman images --no-trunc --filter "label=webapp.runtime=$inputs" \
+        --format '{{.ID}}' | head -n 1)
+if [ -z "$id" ]; then
+    context=build/runtime
+    rm -rf "$context"
+    mkdir -p "$context"
+    cp Gemfile Gemfile.lock "$context"
+    id=$(podman build -q --label "webapp.runtime=$inputs" \
+            -t "localhost/webapp-runtime:${inputs:0:12}" \
+            -f Containerfile "$context" | tail -n 1)
+fi
+id=${id#sha256:}
+
+# Its archive, saved once per image and shared by every build that has it
+archive=build/images/$id.tar
+if [ ! -f "$archive" ]; then
+    mkdir -p build/images
+    kept=$(grep -l -x -s "$id" ../builds/*/app/images/runtime.id |
+            head -n 1) || true
+    if [ -n "$kept" ]; then
+        ln "$(dirname "$kept")/runtime.tar" "$archive"
+    else
+        podman save -q -o "$archive.tmp" "$id"
+        mv "$archive.tmp" "$archive"
+    fi
+fi
+
+ref=$(git tag --points-at HEAD --list 'v*' | sort -V | tail -n 1)
+[ -n "$ref" ] || ref=$(git rev-parse HEAD | cut -c 1-8)
+version=$ref-${id:0:12}
+git diff --quiet HEAD || version=$version-dirty
+
+# app/: the program, without the etc/ template, tests, these tools and git
+dist=build/dist
+rm -rf "$dist"
+mkdir -p "$dist/app/images" "$dist/var"
+git ls-files -z -- . ':!.gitignore' ':!etc' ':!test' ':!tools' |
+        tar --null -T - -cf - | tar -xf - -C "$dist/app"
+git ls-files -z -- etc | tar --null -T - -cf - | tar -xf - -C "$dist"
+ln "$archive" "$dist/app/images/runtime.tar"
+echo "$id" > "$dist/app/images/runtime.id"
+echo "$version" > "$dist/app/VERSION"
+chmod 700 "$dist/etc/secrets" "$dist/var"
+chmod 600 "$dist/etc/secrets/"*
+echo "build: $dist ($version)"
+
+if $keep; then
+    dest=../builds/$version
+    [ ! -e "$dest" ] || fail "$dest exists"
+    mkdir -p ../builds
+    cp -al "$dist" "$dest.tmp"
+    chmod -R a-w "$dest.tmp"
+    mv "$dest.tmp" "$dest"
+    echo "build: kept $dest"
+fi

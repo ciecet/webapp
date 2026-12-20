@@ -1,8 +1,19 @@
 USAGE
 
-    run.rb      puts everything together: which feature is served at which
-                path, and which server runs it (Puma on 127.0.0.1:9000).
-                (Un)comment lines to connect a feature or switch servers.
+    An instance is a directory, ROOT, holding app/ (this program),
+    etc/ (its settings) and var/ (its state). It runs in a podman
+    container, operated by
+
+        ROOT/app/bin/service start|stop|restart|status|logs|config
+
+    from any directory. ROOT/app/bin/setup lets the user's systemd start
+    it at boot; see doc/SETUP.md.
+
+    run.rb      runs an instance in the container: puts its application
+                together from etc/site.rb and serves it with Puma on port
+                9000, which bin/service publishes on 127.0.0.1:PORT.
+    Containerfile  the runtime image: Ruby, the gems and the programs
+                below. app/ is mounted into it, not built in.
     run2.rb     example of a second instance with its own map (SCGI).
     COMPONENTS.md  how to write a component: the ctx API, shared keys, helpers.
     ALBUM-PROTOCOL.md  how a photo-frame device talks to /album.
@@ -11,6 +22,36 @@ USAGE
     WebApp::RackApp.new(app) makes a Rack application of one, so it runs
     on any Rack server: Puma, or the small home-made FastCGI/SCGI/HTTP
     servers in handlers.rb (with nginx snippets for each).
+
+ETC
+
+    Each instance's own; the build has a template with made-up values.
+
+    site.rb     which feature is served at which path, and to whom.
+                Requires components by name (require 'chad'); its last
+                value is the application. (Un)comment lines to connect
+                a feature.
+    service.env NAME (of the container and the systemd unit, unique on
+                the host) and PORT.
+    mounts      the host directories site.rb uses, one per line, mounted
+                at the same path and writable (MediaBrowser keeps .webapp/
+                data in them).
+    secrets/google.env  see SECRETS.
+    systemd     written by bin/setup: the unit bin/service goes through.
+
+BUILD AND DEPLOY
+
+    In the development tree, where this is src/ next to builds/:
+
+    tools/build [--keep]
+        build/dist/{app,etc,var}; the runtime image is built again only
+        when Containerfile, Gemfile or Gemfile.lock change. With --keep
+        (no changes in the tree) also ../builds/ID, read-only: ID is the
+        v* tag on HEAD, else the commit's first 8 characters, then the
+        image id's first 12. Tag a release vYYYY.MM.DD (date) first.
+    tools/deploy ID ROOT
+        copies a kept build's app/ into ROOT: stops it, replaces app/,
+        starts it. A new ROOT also gets etc/ to fill in, and var/.
 
 TESTS
 
@@ -28,10 +69,18 @@ TESTS
     ImageConverter's sizes, formats and cache; pairing with Devices, and
     the token checks Session makes with it.
 
+    The tests run on the host: they need Ruby, the gems, nginx and the
+    programs below there.
+
 REQUIRED COMPONENTS
 
-    * gems: see Gemfile (rack, puma, signet, rexml)
-        - gem install rack puma signet rexml
+    On the host: bash, podman (rootless, with its default pasta network),
+    and for bin/setup a systemd user manager that runs without a login
+    (loginctl enable-linger).
+
+    In the runtime image (Containerfile):
+
+    * Ruby 3.4 and the gems in Gemfile (rack, puma, signet, rexml)
 
     * mpg123, lame
         - for mp3 concatenation
@@ -41,10 +90,19 @@ REQUIRED COMPONENTS
         - for thumbnail image generation, and photos at a client's size
         - used by mediabrowser.rb and imageconverter.rb (for album.rb)
 
+    * curl
+        - for podcast feeds (.pod files)
+        - used by mediabrowser.rb
+
+    * socat
+        - used by chad.rb
+
+    The components that are not connected need more (see each file).
+
 SECRETS
 
-    Kept out of git. ~/.config/webapp/env holds KEY=VALUE lines
-    (also usable as a systemd EnvironmentFile; run.rb reads it too):
+    Kept out of git. ROOT/etc/secrets/google.env holds KEY=VALUE lines,
+    read by run.rb:
 
     * GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
         - Google OAuth2 client
@@ -58,7 +116,8 @@ SECRETS
 
 STATE
 
-    Kept in ~/.local/state/webapp (private), or $WEBAPP_STATE_DIR if set:
+    Kept in ROOT/var (private); run.rb points $WEBAPP_STATE_DIR there.
+    Without it, components use ~/.local/state/webapp.
 
     * sessions.json
         - login sessions
@@ -67,3 +126,9 @@ STATE
           movie.mp4?exp=..&sig=.. open that one file without login for
           24 hours, e.g. in an external player. Created on first use;
           deleting it invalidates every link handed out.
+    * album.devices.json
+        - devices paired with /album (devices.rb)
+
+    Files that may be deleted at any time (temporary files, caches) go to
+    ROOT/var/tmp. run.rb makes it when missing and points $TMPDIR there,
+    so programs it starts, such as ImageMagick, use it too.

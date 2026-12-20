@@ -1,0 +1,200 @@
+#!/bin/bash
+# Operates one instance: start, stop, restart, status, logs, config.
+# ROOT is the directory that holds app/, where this file is
+# (ROOT/app/bin/service; app/ may be a link). etc/ and var/ there belong to
+# the instance; see README. Once bin/setup has written etc/systemd, start
+# and stop go through that systemd user unit.
+set -euo pipefail
+
+usage ()
+{
+    echo "usage: $0 start|stop|restart|status|logs|config" >&2
+    exit 2
+}
+
+fail ()
+{
+    echo "service: $*" >&2
+    exit 1
+}
+
+# ROOT as reached, without following an app/ link: cd -L takes .. by name
+ROOT=$(cd -L "$(dirname "$0")/../.." && pwd -L)
+APP=$ROOT/app
+ETC=$ROOT/etc
+VAR=$ROOT/var
+
+# A KEY=VALUE line of etc/service.env, read without running the file
+setting ()
+{
+    sed -n "s/^$1=//p" "$ETC/service.env" | tail -n 1
+}
+
+# The directories of etc/mounts, one per line
+mounts ()
+{
+    grep -v -E '^\s*(#|$)' "$ETC/mounts" || true
+}
+
+# Every setting without a default, checked before anything starts
+check ()
+{
+    [ -n "$NAME" ] || fail "NAME is not set in etc/service.env"
+    [ -n "$PORT" ] || fail "PORT is not set in etc/service.env"
+    [ -f "$ETC/site.rb" ] || fail "etc/site.rb is missing"
+
+    local secrets=$ETC/secrets/google.env k
+    [ -f "$secrets" ] || fail "etc/secrets/google.env is missing"
+    for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+        grep -q "^$k=." "$secrets" ||
+                fail "$k is not set in etc/secrets/google.env"
+    done
+
+    local dir
+    [ -f "$ETC/mounts" ] || fail "etc/mounts is missing"
+    while read -r dir; do
+        [ -d "$dir" ] || fail "$dir in etc/mounts is not a directory"
+    done < <(mounts)
+    [ -d "$VAR" ] || fail "var/ is missing"
+}
+
+# The runtime image app/ was built with: reused if the host has it, else
+# loaded from the archive in app/images
+image ()
+{
+    local id
+    id=$(cat "$APP/images/runtime.id")
+    if ! podman image exists "$id"; then
+        podman load -q -i "$APP/images/runtime.tar" >/dev/null
+        podman image exists "$id" ||
+                fail "app/images/runtime.tar does not hold image $id"
+    fi
+    echo "$id"
+}
+
+# podman run arguments for this instance's container, into RUN. The
+# application listens on 127.0.0.1:9000 in the container (app/run.rb);
+# pasta delivers the host's 127.0.0.1:PORT to that loopback address.
+prepare ()
+{
+    local id dir
+    id=$(image)
+    RUN=(--name "$NAME" --replace --rm --tz=local --read-only
+            --network pasta:--host-lo-to-ns-lo
+            --publish "127.0.0.1:$PORT:9000"
+            --volume "$APP:/service/app:ro"
+            --volume "$ETC:/service/etc:ro"
+            --volume "$VAR:/service/var")
+    while read -r dir; do RUN+=(--volume "$dir:$dir"); done < <(mounts)
+    RUN+=("$id" ruby /service/app/run.rb)
+}
+
+running ()
+{
+    local state
+    state=$(podman container inspect -f '{{.State.Running}}' "$NAME" \
+            2>/dev/null) || return 1
+    [ "$state" = true ]
+}
+
+# Whether the application answers HTTP. A bare connect is not enough: the
+# published port accepts connections before the application listens.
+answers ()
+(
+    local line
+    exec 3<>"/dev/tcp/127.0.0.1/$PORT" || return 1
+    printf 'HEAD / HTTP/1.0\r\n\r\n' >&3
+    read -r -t 5 line <&3 || return 1
+    [[ $line == HTTP/* ]]
+) 2>/dev/null
+
+# Waits until the application answers, or fails if its container ends
+ready ()
+{
+    local i
+    for i in $(seq 60); do
+        running || fail "the container stopped; see: $0 logs"
+        answers && return
+        sleep 0.5
+    done
+    fail "no answer on 127.0.0.1:$PORT after 30 seconds"
+}
+
+start ()
+{
+    check
+    if [ -n "$UNIT" ]; then
+        systemctl --user start "$UNIT"
+    elif ! running; then
+        prepare
+        podman run -d "${RUN[@]}" >/dev/null
+    fi
+    ready
+}
+
+stop ()
+{
+    if [ -n "$UNIT" ]; then
+        systemctl --user stop "$UNIT"
+    else
+        podman stop --ignore "$NAME" >/dev/null
+    fi
+}
+
+status ()
+{
+    local how=${UNIT:+ (systemd unit $UNIT)}
+    if running; then
+        echo "running: $NAME on 127.0.0.1:$PORT$how"
+    else
+        echo "stopped: $NAME$how"
+        return 3
+    fi
+}
+
+# The settings in effect, secrets only as set or not
+config ()
+{
+    local k
+    echo "ROOT=$ROOT"
+    echo "VERSION=$(cat "$APP/VERSION")"
+    echo "NAME=$NAME"
+    echo "PORT=$PORT"
+    echo "SYSTEMD=${UNIT:-none}"
+    mounts | sed 's/^/MOUNT=/'
+    for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI; do
+        if grep -q "^$k=." "$ETC/secrets/google.env" 2>/dev/null; then
+            echo "$k=(set)"
+        else
+            echo "$k=(not set)"
+        fi
+    done
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+
+[ -f "$ETC/service.env" ] || fail "etc/service.env is missing"
+NAME=$(setting NAME)
+PORT=$(setting PORT)
+UNIT=
+if [ -f "$ETC/systemd" ]; then UNIT=$(cat "$ETC/systemd"); fi
+
+case $cmd in
+start) start ;;
+stop) stop ;;
+restart) stop; start ;;
+status) status ;;
+logs) exec journalctl --user CONTAINER_NAME="$NAME" "$@" ;;
+config) config ;;
+
+# For the systemd unit of bin/setup: podman stays its main process
+container-start)
+    check
+    prepare
+    exec podman run --cgroups=split --sdnotify=conmon -d "${RUN[@]}"
+    ;;
+container-stop) podman stop --ignore "$NAME" >/dev/null ;;
+*) usage ;;
+esac
