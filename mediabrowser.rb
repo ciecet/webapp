@@ -44,13 +44,13 @@ class MediaBrowser
                 "/#{DATA}/access/#{user}/#{File.basename(path)}")
     end
 
+    # Names user in its request: the invitee cookie is that of the access
+    # page opened last, which may be another person's
     def checkbox hostpath, urlpath, user
-        r = checkread(hostpath, user)
         %(<input style="width:20px;height:20px;" type="checkbox" #{
-            "checked='checked'" if r
-        } onclick="request('/#{urlpath}?a=1&o=ac&m=#{
-            "r" unless r
-        }&u=#{user}','')"></input> )
+            "checked='checked'" if checkread(hostpath, user)
+        } onclick="request('/#{urlpath}?o=ac&invitee=#{user
+        }&m='+(this.checked?'r':''),'')"></input> )
     end
 
     # href that opens path (decoded, no leading "/") without login, for
@@ -91,7 +91,7 @@ class MediaBrowser
             invitee = ctx.cookies["invitee"]
             invitee = ctx.queries["invitee"] if ctx.queries.include?("invitee")
             if invitee && !(invitee == 'anyone' ||
-                    invitee =~ /^[a-zA-Z0-9.]+@[a-zA-Z0-9.]+$/)
+                    invitee =~ /\A[a-zA-Z0-9.]+@[a-zA-Z0-9.]+\z/)
                 invitee = nil
             end
         else
@@ -151,7 +151,7 @@ class MediaBrowser
                 FileUtils.mkdir_p(dir)
                 open(file, "w") {|f|} # touch
             else
-                File.unlink(file)
+                FileUtils.rm_f(file)
             end
             ctx.reply 200
         when "acdir"
@@ -162,7 +162,6 @@ class MediaBrowser
             when "r"
                 FileUtils.mkdir_p(dir)
                 (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).each { |fn|
-                    puts dir+"/#{fn}"
                     open(dir+"/#{fn}", "w") {|f|}
                 }
             else
@@ -219,8 +218,8 @@ class MediaBrowser
                 out2 << %(#{check}<a href="/#{p}">#{ap[i].to_html}</a>)
             }
             if invitee
-                here = (bp+ap).join("/").to_http
-                out2 << %(<form method="post" style="display:inline;"><button formaction="/#{here}?o=acdir&m=r">All</button> <button formaction="/#{here}?o=acdir&m=">Clear</button></form>)
+                acdir = "/#{(bp+ap).join("/").to_http}?o=acdir&invitee=#{invitee}"
+                out2 << %(<form method="post" style="display:inline;"><button formaction="#{acdir}&m=r">All</button> <button formaction="#{acdir}&m=">Clear</button></form>)
             end
             out << %(<h2>#{out2.join(" / ")}</h2>)
 
