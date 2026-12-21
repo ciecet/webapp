@@ -65,6 +65,7 @@ module Capture
         ["static-jpg",        "GET", "/media/photo.jpg", cookie: ADMIN],
         ["url-redirect",      "GET", "/media/link.url", cookie: ADMIN],
         ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
+        ["podcast-down",      "GET", "/media/private/down.pod", cookie: ADMIN],
         ["playlist",          "GET", "/media/?o=playlist", cookie: ADMIN],
         ["playlist-anon",     "GET", "/media/?o=playlist"],
 

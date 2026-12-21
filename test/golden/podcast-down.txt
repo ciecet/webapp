@@ -1,0 +1,5 @@
+GET /media/private/down.pod
+status: 502
+content-type: text/html
+---
+(5xx body omitted)

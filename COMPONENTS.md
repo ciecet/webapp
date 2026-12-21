@@ -62,8 +62,8 @@ Ready-made bodies and responders:
 
 ## Errors
 
-`raise WebApp::BadRequest / Forbidden / NotFound, "message"` answers with a
-400/403/404 page. Any other exception answers with a 500 page. The message
+`raise WebApp::BadRequest / Forbidden / NotFound / BadGateway, "message"`
+answers with a 400/403/404/502 page. Any other exception answers with a 500 page. The message
 and the backtrace go to the log only.
 
 `ctx.log "line"` writes a line to the same log (for the service: its

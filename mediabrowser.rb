@@ -419,6 +419,7 @@ class MediaBrowser
             url = File.read(hostpath).chomp
             # curl without a shell, so the URL can't run commands
             feed = IO.popen(["curl", "-s", "--max-time", "30", url], "rb", &:read)
+            raise WebApp::BadGateway, "No feed from #{url}" if feed.empty?
             xml = REXML::Document.new(feed)
             REXML::XPath.each(xml.root, "//item") { |e|
                 l = []

@@ -33,6 +33,9 @@ end
 class NotFound < HTTPError
     def status = 404
 end
+class BadGateway < HTTPError        # another server failed us
+    def status = 502
+end
 
 class Context
     attr_reader :io, :env, :replied
