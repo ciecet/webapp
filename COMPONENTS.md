@@ -29,7 +29,7 @@ WebApp::AppMap.new(
 |---|---|
 | `ctx.queries` | `{name => String}`. `+` is a space; the last value wins; names without `=` are left out |
 | `ctx.cookies` | `{name => String}` |
-| `ctx.content` | POST body (String), or nil |
+| `ctx.content` | request body (String), or nil when there is none |
 | `ctx.env` | the Rack env (`REQUEST_METHOD`, `HTTP_*` headers, ...) |
 | `ctx.vars['APP_PATH']` | path below the mount point, decoded, as segments: `/hello/a/b` → `["a", "b"]`. `..` is removed |
 | `ctx.vars['BASE_PATH']` | the mount point: `["hello"]` |

@@ -62,7 +62,7 @@ class Context
 
     def content
         return @content if @content
-        return unless env['CONTENT_LENGTH'].to_i > 0 && env['REQUEST_METHOD'] == "POST"
+        return unless env['CONTENT_LENGTH'].to_i > 0
         input = env['rack.input'] or return
         @content = input.read
     end
