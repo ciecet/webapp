@@ -57,6 +57,7 @@ module AlbumPage
                 overflow: auto; }
         #account { text-align: right; }
         #devices summary { margin: 10px 0 4px; font-weight: bold; }
+        #devices details[open] .count { display: none; }
         #devices ul { margin: 0; padding-left: 18px; }
         #devices b { font-size: 16px; letter-spacing: 1px; }
         #devices .name { padding: 0; border: 0; color: inherit;
@@ -99,6 +100,8 @@ module AlbumPage
         const IDLE = 5000;      // ms after an input before the photos move on
         const SHOWN = 3000;     // ms the panel stays after the mouse stops
         const ORIGINAL = "album.original";  // localStorage: "1" for originals
+        const OPEN = "album.open.";     // + list id, localStorage: "1" if open
+        const SEEN = "album.seen.";     // + list id, localStorage: its ids
 
         const $ = (id) => document.getElementById(id);
         let wanted = null;      // number to show, set by input and by time
@@ -109,7 +112,6 @@ module AlbumPage
         let lastInput = 0;
         let checkTimer = null;
         let panelTimer = null;
-        const listed = {waiting: [], mine: []};    // devices each list shows
 
         // A paired browser whose pairing ended (revoked from elsewhere) goes
         // back to the pairing page, for a new code
@@ -372,18 +374,35 @@ module AlbumPage
                     "해제", () => revoke(d))));
             if (!list.waiting.length) $("waiting").append(item(["없음"]));
             if (!list.mine.length) $("mine").append(item(["없음"]));
-            openIfJoined("waiting", list.waiting.map(d => d.id));
-            openIfJoined("mine", list.mine.map(d => d.id));
+            for (const id of ["waiting", "mine"]) {
+                const details = $(id).closest("details");
+                details.querySelector(".count").textContent =
+                        "(" + list[id].length + ")";
+                openIfJoined(details, id, list[id].map(d => d.id));
+            }
         }
 
-        // A folded list opens by itself when a device joins it. A device
-        // that leaves does not open it: nothing in the list would show why.
-        function openIfJoined (id, keys)
+        // A folded list opens by itself when a device joins it, also while
+        // the page was closed: the ids each list showed are kept in this
+        // browser, and none kept yet means none joined. A device that
+        // leaves does not open it: nothing in the list would show why.
+        function openIfJoined (details, id, ids)
         {
-            if (keys.some(k => !listed[id].includes(k))) {
-                $(id).closest("details").open = true;
-            }
-            listed[id] = keys;
+            const seen = localStorage.getItem(SEEN + id)?.split(" ");
+            if (seen && ids.some(k => !seen.includes(k))) details.open = true;
+            localStorage.setItem(SEEN + id, ids.join(" "));
+        }
+
+        // Each list starts folded, or as it was left in this browser
+        for (const details of document.querySelectorAll("#devices details")) {
+            const key = OPEN + details.querySelector("ul").id;
+            details.open = localStorage.getItem(key) === "1";
+            details.ontoggle = () =>
+            {
+                if (details.open) {
+                    localStorage.setItem(key, "1");
+                } else localStorage.removeItem(key);
+            };
         }
 
         function revoke (d)
@@ -505,9 +524,10 @@ module AlbumPage
     end
 
     def lists_part
-        %(<details open><summary>허용을 기다리는 기기</summary>
+        %(<details><summary>허용을 기다리는 기기
+              <span class="count"></span></summary>
             <ul id="waiting"></ul></details>
-          <details open><summary>내 기기</summary>
+          <details><summary>내 기기 <span class="count"></span></summary>
             <ul id="mine"></ul></details>)
     end
 
