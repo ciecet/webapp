@@ -1,4 +1,5 @@
-GET /media/private/secret.txt?a=1&o=ac&m=r
+POST /media/private/secret.txt?o=ac&m=r
+origin: https://ciecet.net
 status: 200
 body-size: 0
 ---

@@ -143,6 +143,7 @@ class MediaBrowser
                 "mpg123 -s --list - | lame -r --vbr-new #{lowopt} - -", input: list)
         when "ac"
             raise WebApp::Forbidden, "Unauthorized" unless invitee
+            ctx.require_same_site
             dir = File.dirname(hostpath)+"/#{DATA}/access/#{invitee}"
             file = dir+"/#{File.basename(hostpath)}"
             case ctx.queries['m']
@@ -155,6 +156,7 @@ class MediaBrowser
             ctx.reply 200
         when "acdir"
             raise WebApp::Forbidden, "Unauthorized" unless invitee
+            ctx.require_same_site
             dir = hostpath+"/#{DATA}/access/#{invitee}"
             case ctx.queries['m']
             when "r"
@@ -166,7 +168,7 @@ class MediaBrowser
             else
                 FileUtils.rm_rf(dir)
             end
-            ctx.reply 302, %(Location: /#{(bp+ap).join("/").to_http})
+            ctx.reply 303, %(Location: /#{(bp+ap).join("/").to_http})
         when "browse"
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>"
@@ -216,7 +218,10 @@ class MediaBrowser
                 end
                 out2 << %(#{check}<a href="/#{p}">#{ap[i].to_html}</a>)
             }
-            out2 << %([<a href="/#{(bp+ap).join("/").to_http}?o=acdir&m=r">All</a>|<a href="/#{(bp+ap).join("/").to_http}?o=acdir&m=">Clear</a>]) if invitee
+            if invitee
+                here = (bp+ap).join("/").to_http
+                out2 << %(<form method="post" style="display:inline;"><button formaction="/#{here}?o=acdir&m=r">All</button> <button formaction="/#{here}?o=acdir&m=">Clear</button></form>)
+            end
             out << %(<h2>#{out2.join(" / ")}</h2>)
 
             entries = (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).find_all { |e| File.exist?(hostpath+"/"+e) }

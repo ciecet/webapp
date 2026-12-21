@@ -110,7 +110,7 @@ class Session
             @@sessions[sid] = {:state => state, :ctime => Time.now.to_i}
             secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
             ctx.reply 302,
-                "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly#{secure}",
+                "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}",
                 %(Location: #{curl})
             return
         end

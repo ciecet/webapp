@@ -1,6 +1,6 @@
 GET /doc/
 status: 302
 location: https://ciecet.net/doc
-set-cookie: sid=SID; Path=/; Max-Age=604800; HttpOnly; Secure
+set-cookie: sid=SID; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax; Secure
 body-size: 0
 ---

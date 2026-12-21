@@ -35,6 +35,11 @@ WebApp::AppMap.new(
 | `ctx.vars['BASE_PATH']` | the mount point: `["hello"]` |
 | `ctx.vars['HOST_ADDR']` | the Host header, e.g. `ciecet.net` |
 
+Before changing anything for a logged-in user, call
+`ctx.require_same_site`. It answers 403 unless the request comes from a page
+of this site; a link (GET) never does, so make changes with POST, PUT or
+DELETE.
+
 ## Response
 
 Call `ctx.reply status, "Name: value", ...` **once**. Then give the body

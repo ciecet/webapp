@@ -1,4 +1,5 @@
-GET /media/song1.mp3?o=ac&m=r
+POST /media/song1.mp3?o=ac&m=r
+origin: https://ciecet.net
 status: 200
 body-size: 0
 ---

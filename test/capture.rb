@@ -144,11 +144,19 @@ module Capture
 
         # access-control changes (these mutate the fixture tree)
         ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
-        ["ac-grant",          "GET", "/media/private/secret.txt?a=1&o=ac&m=r", cookie: INVITE],
+        ["ac-by-link",        "GET", "/media/private/secret.txt?o=ac&m=r", cookie: INVITE],
+        ["acdir-by-link",     "GET", "/media/private?o=acdir&m=r", cookie: INVITE],
+        ["acdir-cross",       "POST", "/media/private?o=acdir&m=r", cookie: INVITE,
+            origin: "https://example.com"],
+        ["private-still-denied", "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
+        ["ac-grant",          "POST", "/media/private/secret.txt?o=ac&m=r", cookie: INVITE,
+            origin: ORIGIN],
         ["private-granted",   "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
-        ["ac-grant-song",     "GET", "/media/song1.mp3?o=ac&m=r", cookie: INVITE],
+        ["ac-grant-song",     "POST", "/media/song1.mp3?o=ac&m=r", cookie: INVITE,
+            origin: ORIGIN],
         ["playlist-guest",    "GET", "/media/?o=playlist", cookie: GUEST],
-        ["acdir-clear",       "GET", "/media/sub?o=acdir&m=", cookie: INVITE],
+        ["acdir-clear",       "POST", "/media/sub?o=acdir&m=", cookie: INVITE,
+            origin: ORIGIN],
         ["sub-after-clear",   "GET", "/media/sub", cookie: GUEST],
     ]
 

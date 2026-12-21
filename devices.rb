@@ -115,13 +115,13 @@ class Devices
         case [ctx.env['REQUEST_METHOD'], path]
         in ["GET", []]
         in ["POST", [id, "allow"]]
-            same_site ctx
+            ctx.require_same_site
             allow ctx, id, user
         in ["PUT", [id, "name"]]
-            same_site ctx
+            ctx.require_same_site
             rename ctx, id, json_body(ctx)["name"], user
         in ["DELETE", [id]]
-            same_site ctx
+            ctx.require_same_site
             revoke ctx, id, user
         else
             raise WebApp::NotFound, "no such devices request"
@@ -158,7 +158,7 @@ class Devices
         body = json_body(ctx)
         info = device_info(body)
         browser = body["cookie"] == true
-        same_site ctx if browser
+        ctx.require_same_site if browser
         token = SecureRandom.hex(32)
         @lock.synchronize {
             expire
@@ -329,15 +329,6 @@ class Devices
             raise WebApp::BadRequest, "name #{name.inspect}"
         end
         name
-    end
-
-    # A page of another site can make the browser post here, login cookie
-    # and all. Browsers send Origin with every request but GET and HEAD.
-    def same_site ctx
-        origin = ctx.env['HTTP_ORIGIN'].to_s
-        unless origin.sub(%r{\Ahttps?://}, "") == ctx.vars['HOST_ADDR']
-            raise WebApp::Forbidden, "POST from #{origin.inspect}"
-        end
     end
 
     def json_body ctx

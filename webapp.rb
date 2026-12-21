@@ -67,6 +67,17 @@ class Context
         @content = input.read
     end
 
+    # Ask this before changing anything: a page of another site can make the
+    # browser send a request here, login cookie and all. Browsers name the
+    # page's site in Origin with every request but GET and HEAD, so a plain
+    # link never passes.
+    def require_same_site
+        origin = env['HTTP_ORIGIN'].to_s
+        unless origin.sub(%r{\Ahttps?://}, "") == vars['HOST_ADDR']
+            raise Forbidden, "#{env['REQUEST_METHOD']} from #{origin.inspect}"
+        end
+    end
+
     def reply status, *headers
         @status = status
         headers.flatten.each { |h|
