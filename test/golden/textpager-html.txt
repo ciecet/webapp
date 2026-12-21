@@ -2,7 +2,7 @@ GET /media/hello%20world.txt
 status: 200
 content-type: text/html
 cache-control: no-cache
-body-size: 4429
+body-size: 4419
 ---
 <!DOCTYPE html>
 <html>
@@ -110,9 +110,9 @@ body-size: 4429
                 }
             }
             window.addEventListener("keydown", function (e) {
-                if (e.keyIdentifier === "Left") {
+                if (e.key === "ArrowLeft") {
                     prevPage()
-                } else if (e.keyIdentifier === "Right") {
+                } else if (e.key === "ArrowRight") {
                     nextPage()
                 }
             }, true)

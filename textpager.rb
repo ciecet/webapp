@@ -156,9 +156,9 @@ class TextPager
                 }
             }
             window.addEventListener("keydown", function (e) {
-                if (e.keyIdentifier === "Left") {
+                if (e.key === "ArrowLeft") {
                     prevPage()
-                } else if (e.keyIdentifier === "Right") {
+                } else if (e.key === "ArrowRight") {
                     nextPage()
                 }
             }, true)
