@@ -1,0 +1,17 @@
+#!/bin/bash
+# Prints the id of the runtime image (Containerfile), the one the service
+# runs in. Its tag names its inputs, so it is built again only when they
+# change.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+inputs=$(cat Containerfile Gemfile Gemfile.lock | sha256sum | cut -c 1-12)
+tag=localhost/webapp-runtime:$inputs
+if ! podman image exists "$tag"; then
+    context=build/runtime
+    rm -rf "$context"
+    mkdir -p "$context"
+    cp Gemfile Gemfile.lock "$context"
+    podman build -q -t "$tag" -f Containerfile "$context" >/dev/null
+fi
+podman image inspect --format '{{.Id}}' "$tag"

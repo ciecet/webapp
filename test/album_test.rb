@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # Album's sequence over time, on a clock the tests move by hand.
 #
-#   ruby test/album_test.rb
+#   tools/test ruby test/album_test.rb
 require 'minitest/autorun'
 require 'tmpdir'
 require 'fileutils'

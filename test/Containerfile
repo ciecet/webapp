@@ -1,0 +1,8 @@
+# Where the tests run (tools/test): the runtime image, so that they use the
+# very programs the service does, and nginx for the golden test.
+ARG RUNTIME
+FROM $RUNTIME
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nginx-light \
+    && rm -rf /var/lib/apt/lists/*

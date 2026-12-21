@@ -4,6 +4,6 @@ content-type: image/png
 cache-control: no-cache
 accept-ranges: bytes
 last-modified: <date>
-body-size: 128
+body-size: 144
 ---
-sha256: 8f2051caed0ec6f0d3abd41ca85bafa649a8f9fb79db8b955ca03a0882013b3a
+sha256: 17dfbfaba205704b13cafe37f923d3e34b18c7751720f817e4d516b70761d1c0

@@ -1,0 +1,57 @@
+#!/bin/bash
+# Runs the tests in containers of the test image (test/Containerfile): the
+# service's own runtime plus nginx.
+#
+#   tools/test                 every unit test, and the golden test on
+#                              every server; exit 1 when one fails
+#   tools/test COMMAND...      one command in such a container, e.g.
+#                              tools/test ruby test/golden.rb --update puma
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+runtime=$(tools/runtime-image)
+inputs=$({ echo "$runtime"; cat test/Containerfile; } | sha256sum |
+        cut -c 1-12)
+image=localhost/webapp-test:$inputs
+if ! podman image exists "$image"; then
+    podman build -q -t "$image" --build-arg "RUNTIME=$runtime" \
+            -f test/Containerfile test >/dev/null
+fi
+
+# A container has a network of its own, so tests that use the same ports
+# can run at once. The tree is writable for golden.rb --update.
+mkdir -p tmp
+contained ()
+{
+    podman run --rm --network none --read-only --tz=local \
+            --volume "$PWD:/src" --workdir /src --env TMPDIR=/src/tmp \
+            "$image" "$@"
+}
+
+if [ $# -gt 0 ]; then
+    contained "$@"
+    exit
+fi
+
+# The last line of a test that passes says how it went; of one that fails,
+# all of it is shown
+run ()
+{
+    local out
+    if out=$(contained ruby "$@" 2>&1); then
+        echo "ok      $*: $(tail -n 1 <<< "$out")"
+    else
+        echo "FAILED  $*"
+        echo "$out"
+        return 1
+    fi
+}
+
+failed=0
+for t in test/*_test.rb test/golden.rb\ {puma,sendfile,fastcgi,scgi,http}; do
+    while [ "$(jobs -rp | wc -l)" -ge 4 ]; do sleep 0.1; done
+    run $t &
+    pids+=($!)
+done
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+exit $failed

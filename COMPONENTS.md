@@ -104,9 +104,9 @@ Set by wrappers. Read them; write only the keys your own component owns.
 
 - `etc/site.rb`: one `require` line and one map line per component.
   Unused components stay there as commented lines.
-- `ruby test/golden.rb` replays `test/capture.rb` against `test/test_app.rb`
-  on every server.
+- `tools/test` runs every test. Its golden test replays `test/capture.rb`
+  against `test/test_app.rb` on every server.
   - To test a new component, mount it in `test_app.rb`, add requests to
-    `capture.rb` (and data to `test/fixtures.rb`), then run `--update puma`
-    and check the diff.
+    `capture.rb` (and data to `test/fixtures.rb`), then run
+    `tools/test ruby test/golden.rb --update puma` and check the diff.
   - Use made-up data only, never real media.

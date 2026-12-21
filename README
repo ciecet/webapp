@@ -55,25 +55,26 @@ BUILD AND DEPLOY
 
 TESTS
 
-    ruby test/golden.rb [puma|sendfile|fastcgi|scgi|http ...]
+    tools/test
 
-    Serves a test app on a fixture media tree behind a private nginx
-    (no root needed) and compares the responses with test/golden/.
-    `--update SERVER` rewrites test/golden/ after an intended change.
+    Runs every test in containers of the test image (test/Containerfile):
+    the service's own runtime image plus nginx, so the tests use the very
+    programs the service does. Nothing but podman is needed on the host.
 
-    ruby test/album_test.rb
-    ruby test/imageconverter_test.rb
-    ruby test/devices_test.rb
-    ruby test/session_test.rb
-    ruby test/webapp_test.rb
+    test/golden.rb serves a test app on a fixture media tree behind a
+    private nginx, once for each server of handlers.rb, and compares the
+    responses with test/golden/. After an intended change, rewrite those
+    and check the diff:
 
-    Album's numbered sequence over time, on a clock the test moves;
-    ImageConverter's sizes, formats and cache; pairing with Devices, and
-    the token checks Session makes with it; which accounts Session lets
-    in; which app AppMap gives a path to.
+        tools/test ruby test/golden.rb --update puma
 
-    The tests run on the host: they need Ruby, the gems, nginx and the
-    programs below there.
+    The unit tests: album_test (the numbered sequence over time, on a
+    clock the test moves), imageconverter_test (sizes, formats, cache),
+    devices_test (pairing, and the token checks Session makes with it),
+    session_test (which accounts get in), webapp_test (which app AppMap
+    gives a path to). One alone:
+
+        tools/test ruby test/album_test.rb
 
 REQUIRED COMPONENTS
 

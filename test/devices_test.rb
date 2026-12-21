@@ -2,7 +2,7 @@
 # Devices: pairing, the token checks Session makes with it, and the
 # requests of the app's pages; on a clock the tests move by hand.
 #
-#   ruby test/devices_test.rb
+#   tools/test ruby test/devices_test.rb
 require 'minitest/autorun'
 require 'tmpdir'
 require 'fileutils'

@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # ImageConverter on small images made with ImageMagick.
 #
-#   ruby test/imageconverter_test.rb
+#   tools/test ruby test/imageconverter_test.rb
 require 'minitest/autorun'
 require 'tmpdir'
 require 'fileutils'

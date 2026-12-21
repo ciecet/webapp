@@ -2,7 +2,7 @@
 # Session with a session put in place by hand: the Google login itself
 # can't run here.
 #
-#   ruby test/session_test.rb
+#   tools/test ruby test/session_test.rb
 require 'minitest/autorun'
 require 'tmpdir'
 require 'fileutils'

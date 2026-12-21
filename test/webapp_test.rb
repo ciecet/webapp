@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # AppMap: which app gets a path, and what it sees of it.
 #
-#   ruby test/webapp_test.rb
+#   tools/test ruby test/webapp_test.rb
 require 'minitest/autorun'
 require 'rack'
 require_relative '../webapp'

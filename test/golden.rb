@@ -2,6 +2,9 @@
 # Golden test: serve the test app behind a private nginx, replay the request
 # list, and compare the responses with test/golden/.
 #
+# Run it with tools/test, in the test image: the hashes in test/golden/ are
+# of what the lame and ImageMagick there make.
+#
 #   ruby test/golden.rb [SERVER...]           # compare (exit 1 on difference)
 #   ruby test/golden.rb --update SERVER       # rewrite test/golden/ from SERVER
 #   ruby test/golden.rb --keep ...            # keep the temp dirs for inspection
@@ -10,8 +13,7 @@
 # scgi or http (default: all). Every one must produce the same responses.
 # The app runs under Rack::Lint.
 #
-# Needs nginx, magick/convert, lame and mpg123. No root: nginx runs as the
-# current user on 127.0.0.1:19080 and forwards to the app on :19000.
+# nginx listens on 127.0.0.1:19080 and forwards to the app on :19000.
 require 'tmpdir'
 require 'socket'
 require 'fileutils'
@@ -96,6 +98,7 @@ module Golden
         FileUtils.mkdir_p File.join(dir, "tmp")
         File.write(File.join(dir, "nginx.conf"), <<~CONF)
             daemon off;
+            user root;      # the owner of the files here, as in the service
             worker_processes 1;
             pid #{dir}/nginx.pid;
             error_log #{dir}/error.log;

@@ -24,21 +24,7 @@ if $keep; then
     git diff --quiet HEAD || fail "the working tree has changes"
 fi
 
-# The runtime image, built again only when its inputs change. The tag
-# keeps it from being pruned as unused.
-inputs=$(cat Containerfile Gemfile Gemfile.lock | sha256sum | cut -c 1-64)
-id=$(podman images --no-trunc --filter "label=webapp.runtime=$inputs" \
-        --format '{{.ID}}' | head -n 1)
-if [ -z "$id" ]; then
-    context=build/runtime
-    rm -rf "$context"
-    mkdir -p "$context"
-    cp Gemfile Gemfile.lock "$context"
-    id=$(podman build -q --label "webapp.runtime=$inputs" \
-            -t "localhost/webapp-runtime:${inputs:0:12}" \
-            -f Containerfile "$context" | tail -n 1)
-fi
-id=${id#sha256:}
+id=$(tools/runtime-image)
 
 # Its archive, saved once per image and shared by every build that has it
 archive=build/images/$id.tar
