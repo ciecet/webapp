@@ -34,6 +34,7 @@ module Fixtures
         w.("sub/deeper/deep.txt", "deep\n")
         w.("sub/deeper/cp949.txt", (1..300).map { |i| "#{i}: 가나다라 한글 문장 <&>\n" }.join.encode("CP949"))
         w.("private/secret.txt", "secret\n")
+        w.("private/no extension", "%PDF-1.4\n")
         w.("private/down.pod", "file://#{File.join(dir, "no such feed.xml")}\n")
         FileUtils.mkdir_p File.join(media, ".hidden_dir")
 

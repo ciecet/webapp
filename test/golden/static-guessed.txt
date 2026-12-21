@@ -1,0 +1,9 @@
+GET /media/private/no%20extension
+status: 200
+content-type: application/pdf
+cache-control: no-cache
+accept-ranges: bytes
+last-modified: <date>
+body-size: 9
+---
+%PDF-1.4

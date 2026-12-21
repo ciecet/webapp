@@ -94,6 +94,10 @@ REQUIRED COMPONENTS
         - for thumbnail image generation, and photos at a client's size
         - used by mediabrowser.rb and imageconverter.rb (for album.rb)
 
+    * file
+        - for the type of a file whose name doesn't tell it
+        - used by webapp.rb
+
     * curl
         - for podcast feeds (.pod files)
         - used by mediabrowser.rb

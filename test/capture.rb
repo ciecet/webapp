@@ -63,6 +63,7 @@ module Capture
         ["thumbnail-unchanged", "GET", "/media/photo.jpg?o=thumbnail", cookie: ADMIN, ims: "Fri, 01 Jan 2100 00:00:00 GMT"],
         ["static-changed",    "GET", "/media/video.mp4", cookie: ADMIN, ims: "Sat, 01 Jan 2000 00:00:00 GMT"],
         ["static-jpg",        "GET", "/media/photo.jpg", cookie: ADMIN],
+        ["static-guessed",    "GET", "/media/private/no%20extension", cookie: ADMIN],
         ["url-redirect",      "GET", "/media/link.url", cookie: ADMIN],
         ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
         ["podcast-down",      "GET", "/media/private/down.pod", cookie: ADMIN],

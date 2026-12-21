@@ -9,9 +9,10 @@ RUN bundle install
 FROM docker.io/library/ruby:3.4-slim-trixie
 ARG DEBIAN_FRONTEND=noninteractive
 # magick, convert: thumbnails and album photos; mpg123, lame: mp3
-# concatenation; curl: podcast feeds; socat: /chad
+# concatenation; file: the type of a file whose name doesn't tell; curl:
+# podcast feeds; socat: /chad
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-            imagemagick mpg123 lame curl socat \
+            imagemagick mpg123 lame file curl socat \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=gems /usr/local/bundle /usr/local/bundle
