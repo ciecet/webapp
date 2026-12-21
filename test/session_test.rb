@@ -42,6 +42,18 @@ class SessionTest < Minitest::Test
         assert_includes @body, 'href="?o=logout"'
     end
 
+    def test_a_visit_drops_the_sessions_past_the_timeout
+        sessions = Session.class_variable_get(:@@sessions)
+        now = Time.now.to_i
+        sessions["old"] = {state: :anonymous, ctime: now - 101}
+        sessions["new"] = {state: :anonymous, ctime: now - 99}
+        app = WebApp::RackApp.new(Session.new(->(ctx) {}, timeout: 100))
+        sid = Rack::MockRequest.new(app).get("/")["set-cookie"][/sid=(\h+)/, 1]
+        refute_includes sessions, "old"
+        assert_includes sessions, "new"
+        assert_equal :anonymous, sessions[sid][:state]
+    end
+
     def test_without_a_list_any_account_gets_in
         assert_equal [200, "b@example.com"], as("b@example.com", users: nil)
     end

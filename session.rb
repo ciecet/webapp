@@ -50,11 +50,27 @@ class Session
                 :redirect_uri => ENV.fetch('GOOGLE_REDIRECT_URI', 'https://ciecet.net/media'))
     end
 
-    # Writes all sessions, dropping the ones older than the timeout.
+    # Starts a session, for each visit without a cookie of one, and returns
+    # its id. Bots start many, so this is where old ones are dropped.
+    def start state
+        sid = SecureRandom.hex(20)
+        @@lock.synchronize {
+            drop_old
+            @@sessions[sid] = {:state => state, :ctime => Time.now.to_i}
+        }
+        sid
+    end
+
+    # Those older than the timeout; under the lock
+    def drop_old
+        now = Time.now.to_i
+        @@sessions.delete_if { |_, s| now - (s[:stime] || s[:ctime] || 0) > @timeout }
+    end
+
+    # Writes all sessions, dropping the old ones.
     def save
         @@lock.synchronize {
-            now = Time.now.to_i
-            @@sessions.delete_if { |_, s| now - (s[:stime] || s[:ctime] || 0) > @timeout }
+            drop_old
             FileUtils.mkdir_p File.dirname(DBFILE), mode: 0700
             tmp = "#{DBFILE}.tmp"
             File.open(tmp, "w", 0600) { |f| f.write JSON.generate(@@sessions) }
@@ -105,9 +121,7 @@ class Session
         # ensure session data
         unless sid && session
             # the redirect drops ?o=login: the state keeps it
-            sid = SecureRandom.hex(20)
-            state = ctx.queries["o"] == "login" ? :trylogin : :anonymous
-            @@sessions[sid] = {:state => state, :ctime => Time.now.to_i}
+            sid = start(ctx.queries["o"] == "login" ? :trylogin : :anonymous)
             secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
             ctx.reply 302,
                 "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}",
