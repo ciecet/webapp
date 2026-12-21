@@ -311,7 +311,7 @@ module AlbumPage
 
         $("prev").onclick = () => go(wanted - 1);
         $("next").onclick = () => go(wanted + 1);
-        $("newest").onclick = () => go(current.number);
+        $("newest").onclick = () => go(current?.number);
         document.onkeydown = (e) =>
         {
             if (e.key === "ArrowLeft") go(wanted - 1);
