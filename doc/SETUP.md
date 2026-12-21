@@ -11,8 +11,9 @@ For NAME in `etc/service.env`, setup:
   `app/bin/service container-start` and `container-stop`.
 - runs `systemctl --user daemon-reload` and
   `systemctl --user enable NAME.service`.
-- writes the unit's name to `etc/systemd`. From then on
-  `app/bin/service start` and `stop` go through `systemctl --user`.
+- sets `SYSTEMD=yes` in `etc/service.env`, changing no other line. From
+  then on `app/bin/service start` and `stop` go through
+  `systemctl --user`.
 
 It refuses while the instance runs; stop it first. The unit starts at
 boot only if the user's systemd runs without a login
@@ -23,5 +24,7 @@ After moving ROOT, run setup again: the unit holds the old path.
 To undo it:
 
     systemctl --user disable --now NAME.service
-    rm ~/.config/systemd/user/NAME.service ROOT/etc/systemd
+    rm ~/.config/systemd/user/NAME.service
     systemctl --user daemon-reload
+
+and set `SYSTEMD=no` in `etc/service.env`.

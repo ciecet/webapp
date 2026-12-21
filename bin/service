@@ -2,8 +2,8 @@
 # Operates one instance: start, stop, restart, status, logs, config.
 # ROOT is the directory that holds app/, where this file is
 # (ROOT/app/bin/service; app/ may be a link). etc/ and var/ there belong to
-# the instance; see README. Once bin/setup has written etc/systemd, start
-# and stop go through that systemd user unit.
+# the instance; see README. With SYSTEMD=yes in etc/service.env (set by
+# bin/setup), start and stop go through the systemd user unit NAME.service.
 set -euo pipefail
 
 usage ()
@@ -120,10 +120,18 @@ ready ()
     fail "no answer on 127.0.0.1:$PORT after 30 seconds"
 }
 
+# SYSTEMD=yes needs the unit of bin/setup
+installed ()
+{
+    systemctl --user cat "$UNIT" >/dev/null 2>&1 ||
+            fail "$UNIT is not installed; run $APP/bin/setup"
+}
+
 start ()
 {
     check
     if [ -n "$UNIT" ]; then
+        installed
         systemctl --user start "$UNIT"
     elif ! running; then
         prepare
@@ -135,6 +143,7 @@ start ()
 stop ()
 {
     if [ -n "$UNIT" ]; then
+        installed
         systemctl --user stop "$UNIT"
     else
         podman stop --ignore "$NAME" >/dev/null
@@ -160,7 +169,11 @@ config ()
     echo "VERSION=$(cat "$APP/VERSION")"
     echo "NAME=$NAME"
     echo "PORT=$PORT"
-    echo "SYSTEMD=${UNIT:-none}"
+    if [ -n "$UNIT" ]; then
+        echo "SYSTEMD=yes (unit $UNIT)"
+    else
+        echo "SYSTEMD=no"
+    fi
     mounts | sed 's/^/MOUNT=/'
     for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI; do
         if grep -q "^$k=." "$ETC/secrets/google.env" 2>/dev/null; then
@@ -178,8 +191,11 @@ shift
 [ -f "$ETC/service.env" ] || fail "etc/service.env is missing"
 NAME=$(setting NAME)
 PORT=$(setting PORT)
-UNIT=
-if [ -f "$ETC/systemd" ]; then UNIT=$(cat "$ETC/systemd"); fi
+case $(setting SYSTEMD) in
+yes) UNIT=$NAME.service ;;
+no|"") UNIT= ;;
+*) fail "SYSTEMD in etc/service.env is neither yes nor no" ;;
+esac
 
 case $cmd in
 start) start ;;

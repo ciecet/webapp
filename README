@@ -32,12 +32,12 @@ ETC
                 value is the application. (Un)comment lines to connect
                 a feature.
     service.env NAME (of the container and the systemd unit, unique on
-                the host) and PORT.
+                the host), PORT, and SYSTEMD: yes once bin/setup has
+                handed the instance to that unit.
     mounts      the host directories site.rb uses, one per line, mounted
                 at the same path and writable (MediaBrowser keeps .webapp/
                 data in them).
     secrets/google.env  see SECRETS.
-    systemd     written by bin/setup: the unit bin/service goes through.
 
 BUILD AND DEPLOY
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Lets the user's systemd manage this instance (see doc/SETUP.md): writes
-# a user unit named after NAME in etc/service.env, enables it, and records
-# the unit in etc/systemd, through which bin/service then starts and stops.
+# the user unit NAME.service for NAME in etc/service.env, enables it, and
+# sets SYSTEMD=yes there, so that bin/service starts and stops through it.
 # The unit holds this ROOT's path: after moving ROOT, run this again.
 set -euo pipefail
 
@@ -12,7 +12,8 @@ fail ()
 }
 
 ROOT=$(cd -L "$(dirname "$0")/../.." && pwd -L)
-NAME=$(sed -n 's/^NAME=//p' "$ROOT/etc/service.env" | tail -n 1)
+env=$ROOT/etc/service.env
+NAME=$(sed -n 's/^NAME=//p' "$env" | tail -n 1)
 [ -n "$NAME" ] || fail "NAME is not set in etc/service.env"
 "$ROOT/app/bin/service" status >/dev/null &&
         fail "$NAME is running; stop it first: $ROOT/app/bin/service stop"
@@ -39,5 +40,11 @@ WantedBy=default.target
 EOF
 systemctl --user daemon-reload
 systemctl --user enable "$unit"
-echo "$unit" > "$ROOT/etc/systemd"
+
+# bin/service goes through the unit from now on; no other line changes
+if grep -q '^SYSTEMD=' "$env"; then
+    sed -i 's/^SYSTEMD=.*/SYSTEMD=yes/' "$env"
+else
+    echo "SYSTEMD=yes" >> "$env"
+fi
 echo "setup: $unit installed in $dir"
