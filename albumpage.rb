@@ -392,6 +392,21 @@ module AlbumPage
                     location.replace(base + "/pair"));
         }
 
+        // Keeps the screen on while the page is shown. The browser drops the
+        // lock each time the page is hidden, so it is asked for again when
+        // the page shows. Browsers offer it only on https and localhost.
+        async function keepScreenOn ()
+        {
+            if (!navigator.wakeLock || document.hidden) return;
+            try {
+                await navigator.wakeLock.request("screen");
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        document.addEventListener("visibilitychange", keepScreenOn);
+        keepScreenOn();
         check();
         </script>
         </body></html>
