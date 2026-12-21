@@ -4,7 +4,7 @@
 # current one) and makes a thumbnail for each image that has none, or whose
 # thumbnail is not newer than the image.
 #
-#   cd ~/media && ~/fun/webapp/mkthumbs.rb
+#   cd ~/media && ~/fun/webapp/src/mkthumbs.rb
 #
 # Symlinked directories are not followed; name one with a trailing slash
 # (e.g. video/family/) to walk it.

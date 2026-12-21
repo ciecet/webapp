@@ -64,10 +64,13 @@ TESTS
     ruby test/album_test.rb
     ruby test/imageconverter_test.rb
     ruby test/devices_test.rb
+    ruby test/session_test.rb
+    ruby test/webapp_test.rb
 
     Album's numbered sequence over time, on a clock the test moves;
     ImageConverter's sizes, formats and cache; pairing with Devices, and
-    the token checks Session makes with it.
+    the token checks Session makes with it; which accounts Session lets
+    in; which app AppMap gives a path to.
 
     The tests run on the host: they need Ruby, the gems, nginx and the
     programs below there.
