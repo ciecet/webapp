@@ -222,10 +222,10 @@ class AppMap
         ap = ctx.vars['APP_PATH']
         bp = ctx.vars['BASE_PATH']
         @appmap.each { |k,v|
-            next unless ap[0..k.size-1] == k
+            next unless ap.first(k.size) == k
 
             ctx.vars['APP_PATH'] = ap.drop(k.size)
-            ctx.vars['BASE_PATH'] = k + bp
+            ctx.vars['BASE_PATH'] = bp + k
             v.call ctx
             return
         }
