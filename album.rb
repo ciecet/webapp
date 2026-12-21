@@ -19,9 +19,18 @@ class Album
     LIST_AGE = 24*60*60                     # walk the folder once a day
     TEXT_SIZE = 1024                        # bytes, as the protocol says
 
+    # The default clock: seconds that never go back, unlike Time.now when
+    # the system clock is set back. A client that waited current.remain then
+    # always finds the next number.
+    module Monotonic
+        def self.now
+            Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        end
+    end
+
     # devices (Devices) are listed and allowed from the album's pages;
     # clock (anything with now) and random are there for the tests
-    def initialize dir, devices: nil, clock: Time, random: Random
+    def initialize dir, devices: nil, clock: Monotonic, random: Random
         @folder = File.expand_path(dir)
         @devices = devices
         @clock = clock

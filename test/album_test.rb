@@ -61,6 +61,17 @@ class AlbumTest < Minitest::Test
                 info["current"].values_at("number", "remain")
     end
 
+    def test_waiting_remain_gives_the_next_number
+        info
+        [0, 0.5, 1, INTERVAL / 2.0, INTERVAL - 1, INTERVAL - 0.001].each { |e|
+            @clock.now += e
+            (number, remain) = info["current"].values_at("number", "remain")
+            @clock.now += remain
+            assert_equal 200, get("/#{number + 1}").status,
+                    "answer #{e} s after a change"
+        }
+    end
+
     def test_one_step_however_long_nobody_asked
         info
         @clock.now += INTERVAL * 50
