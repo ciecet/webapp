@@ -45,7 +45,7 @@ module AlbumPage
         #devices { position: fixed; top: 0; right: 0; max-width: 440px;
                 max-height: 70%; overflow: auto; padding: 8px 14px;
                 background: rgba(0, 0, 0, 0.75); }
-        #devices h3 { margin: 10px 0 4px; font-size: 14px; }
+        #devices summary { margin: 10px 0 4px; font-weight: bold; }
         #devices ul { margin: 0; padding-left: 18px; }
         #devices b { font-size: 16px; letter-spacing: 1px; }
         #fullscreen { padding: 1px 12px; }
@@ -89,6 +89,7 @@ module AlbumPage
         let lastInput = 0;
         let checkTimer = null;
         let panelTimer = null;
+        const listed = {waiting: [], mine: []};    // devices each list shows
 
         // A paired browser whose pairing ended (revoked from elsewhere) goes
         // back to the pairing page, for a new code
@@ -350,6 +351,18 @@ module AlbumPage
                             () => revoke(d))));
             if (!list.waiting.length) $("waiting").append(item("없음"));
             if (!list.mine.length) $("mine").append(item("없음"));
+            openIfJoined("waiting", list.waiting.map(d => d.code));
+            openIfJoined("mine", list.mine.map(d => d.id));
+        }
+
+        // A folded list opens by itself when a device joins it. A device
+        // that leaves does not open it: nothing in the list would show why.
+        function openIfJoined (id, keys)
+        {
+            if (keys.some(k => !listed[id].includes(k))) {
+                $(id).closest("details").open = true;
+            }
+            listed[id] = keys;
         }
 
         function revoke (d)
@@ -450,8 +463,10 @@ module AlbumPage
     end
 
     def lists_part
-        %(<h3>허용을 기다리는 기기</h3><ul id="waiting"></ul>
-          <h3>내 기기</h3><ul id="mine"></ul>)
+        %(<details open><summary>허용을 기다리는 기기</summary>
+            <ul id="waiting"></ul></details>
+          <details open><summary>내 기기</summary>
+            <ul id="mine"></ul></details>)
     end
 
     # The name comes from the device itself: escaped
