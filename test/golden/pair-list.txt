@@ -1,6 +1,6 @@
 GET /album/devices
 status: 200
 content-type: application/json
-body-size: 100
+body-size: 98
 ---
-{"waiting":[{"code":"CODE","name":"test frame","width":20,"height":20,"format":"jpeg"}],"mine":[]}
+{"waiting":[{"id":"CODE","name":"test frame","width":20,"height":20,"format":"jpeg"}],"mine":[]}

@@ -9,8 +9,10 @@ require_relative 'webapp'
 # {name, width?, height?, format?} starts pairing and answers {token,
 # code}; DELETE with the token ends it. Session (devices:) asks it about
 # the token on every other device request. The app's pages call manage,
-# where a logged-in user allows a waiting device by its code, or revokes
-# one of their own. What the fields mean is up to the app.
+# where a logged-in user sees the waiting devices and their own, allows a
+# waiting one and revokes one of their own, naming each by its id in the
+# path. A waiting device's id is the code it shows, and stays its id once
+# allowed. What the fields mean is up to the app.
 #
 # A browser can pair too, to use the app without a login of its own:
 # GET <app>/pair is a page that pairs it, shows the code, and goes on to
@@ -104,18 +106,19 @@ class Devices
         }
     end
 
-    # Requests of the app's pages, for a logged-in user. GET lists the
-    # waiting devices and the user's own; POST allow {code} or revoke {id}
-    # changes them, then lists them again.
-    def manage ctx, user, op
-        case [ctx.env['REQUEST_METHOD'], op]
+    # Requests of the app's pages, for a logged-in user, at paths below
+    # where the app mounts this: GET lists the waiting devices and the
+    # user's own; POST <id>/allow or DELETE <id> changes them, then lists
+    # them again.
+    def manage ctx, user, path
+        case [ctx.env['REQUEST_METHOD'], path]
         in ["GET", []]
-        in ["POST", ["allow"]]
+        in ["POST", [id, "allow"]]
             same_site ctx
-            allow ctx, json_body(ctx)["code"], user
-        in ["POST", ["revoke"]]
+            allow ctx, id, user
+        in ["DELETE", [id]]
             same_site ctx
-            revoke ctx, json_body(ctx)["id"], user
+            revoke ctx, id, user
         else
             raise WebApp::NotFound, "no such devices request"
         end
@@ -237,7 +240,7 @@ class Devices
             raise WebApp::NotFound, "no device waits with #{code}" unless key
             @waiting.delete(key)
             device = waiting.slice(:name, :width, :height, :format).
-                    merge(id: new_id, user:)
+                    merge(id: code, user:)
             @paired[key] = device
             @seen[device[:id]] = @clock.now     # it was waiting just now
             save
@@ -266,7 +269,7 @@ class Devices
         mine = @paired.values.select { |d| d[:user] == user }
         {
             waiting: @waiting.values.map { |w|
-                w.slice(:code, :name, :width, :height, :format)
+                {id: w[:code]}.merge(w.slice(:name, :width, :height, :format))
             },
             mine: mine.map { |d|
                 d.slice(:id, :name, :width, :height, :format).
@@ -299,7 +302,7 @@ class Devices
     end
 
     # A page of another site can make the browser post here, login cookie
-    # and all. Browsers send Origin with every POST.
+    # and all. Browsers send Origin with every request but GET and HEAD.
     def same_site ctx
         origin = ctx.env['HTTP_ORIGIN'].to_s
         unless origin.sub(%r{\Ahttps?://}, "") == ctx.vars['HOST_ADDR']
@@ -324,17 +327,13 @@ class Devices
         Digest::SHA256.hexdigest(token)
     end
 
+    # Not the code of another waiting device, nor the id of a paired one,
+    # since it becomes this device's id once allowed
     def new_code
         loop {
             code = Array.new(6) { LETTERS.sample(random: SecureRandom) }.join
-            return code unless @waiting.any? { |_, w| w[:code] == code }
-        }
-    end
-
-    def new_id
-        loop {
-            id = SecureRandom.hex(4)
-            return id unless @paired.any? { |_, d| d[:id] == id }
+            next if @waiting.any? { |_, w| w[:code] == code }
+            return code unless @paired.any? { |_, d| d[:id] == code }
         }
     end
 

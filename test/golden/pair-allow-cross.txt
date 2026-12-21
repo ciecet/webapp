@@ -1,5 +1,4 @@
-POST /album/devices/allow
-json: {"code":"CODE"}
+POST /album/devices/CODE/allow
 status: 403
 content-type: text/html
 body-size: 76

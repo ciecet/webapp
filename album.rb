@@ -135,12 +135,12 @@ class Album
     end
 
     # Pairing is a browser's job: a device can't allow others
-    def manage_devices ctx, user, op
+    def manage_devices ctx, user, path
         raise WebApp::NotFound, "no devices here" unless @devices
         if ctx.vars['SESSION_DEVICE']
             raise WebApp::Forbidden, "devices are managed from a browser"
         end
-        @devices.manage ctx, user, op
+        @devices.manage ctx, user, path
     end
 
     # The original as is, unless the query or the device's pairing asks for

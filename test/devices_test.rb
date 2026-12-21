@@ -58,14 +58,14 @@ class DevicesTest < Minitest::Test
         [request(session, "GET", "/current", token:), seen]
     end
 
-    def manage method, op = nil, body: nil, user: USER,
+    def manage method, path = nil, body: nil, user: USER,
             origin: "https://ciecet.net"
         app = ->(ctx) { @devices.manage(ctx, user, ctx.vars['APP_PATH']) }
-        request(app, method, "/#{op}", body:, origin:)
+        request(app, method, "/#{path}", body:, origin:)
     end
 
     def allow code, **opts
-        manage("POST", "allow", body: {"code" => code}, **opts)
+        manage("POST", "#{code}/allow", **opts)
     end
 
     def paired body = {"name" => "frame"}
@@ -143,7 +143,7 @@ class DevicesTest < Minitest::Test
         token = paired({"name" => "mine"})
         as_device(token)
         list = JSON.parse(manage("GET").body)
-        assert_equal [{"code" => answer["code"], "name" => "new",
+        assert_equal [{"id" => answer["code"], "name" => "new",
                 "width" => 10}], list["waiting"]
         assert_equal ["mine"], list["mine"].map { |d| d["name"] }
         assert_equal @clock.now.to_i, list["mine"][0]["last"]
@@ -161,15 +161,30 @@ class DevicesTest < Minitest::Test
         assert_equal (start + 7200).to_i, list["mine"][0]["last"]
     end
 
+    def test_a_device_keeps_its_code_as_its_id
+        code = JSON.parse(pair.body)["code"]
+        allow(code)
+        mine = JSON.parse(manage("GET").body)["mine"]
+        assert_equal [code], mine.map { |d| d["id"] }
+    end
+
     def test_revoke
         token = paired
         id = JSON.parse(manage("GET").body)["mine"][0]["id"]
-        revoke = ->(user) {
-            manage("POST", "revoke", body: {"id" => id}, user:)
-        }
-        assert_equal 404, revoke.("b@example.com").status
-        assert_equal 200, revoke.(USER).status
+        assert_equal 403, manage("DELETE", id, origin: "https://x.com").status
+        assert_equal 404, manage("DELETE", id, user: "b@example.com").status
+        assert_equal 200, manage("DELETE", id).status
         assert_equal 401, as_device(token)[0].status
+    end
+
+    # Devices paired before ids were their codes keep their old ids
+    def test_an_old_id_still_names_its_device
+        old = {"id" => "0123abcd", "user" => USER, "name" => "old",
+                "token_sha256" => "0" * 64}
+        File.write(FILE, JSON.generate([old]))
+        @devices = Devices.new("test", formats: %w(jpeg png), clock: @clock)
+        assert_equal 200, manage("DELETE", "0123abcd").status
+        assert_equal [], JSON.parse(manage("GET").body)["mine"]
     end
 
     def test_unpair

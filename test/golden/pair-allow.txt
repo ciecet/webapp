@@ -1,8 +1,7 @@
-POST /album/devices/allow
+POST /album/devices/CODE/allow
 origin: https://ciecet.net
-json: {"code":"CODE"}
 status: 200
 content-type: application/json
-body-size: 118
+body-size: 116
 ---
-{"waiting":[],"mine":[{"id":"ID","name":"test frame","width":20,"height":20,"format":"jpeg","last":LAST}]}
+{"waiting":[],"mine":[{"id":"CODE","name":"test frame","width":20,"height":20,"format":"jpeg","last":LAST}]}

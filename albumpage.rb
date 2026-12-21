@@ -344,30 +344,27 @@ module AlbumPage
             if (res.ok) listDevices(await res.json());
         }
 
-        async function postDevices (op, body)
+        // path: a device's id, and what to do with it after a slash
+        async function changeDevices (method, path)
         {
-            const res = await fetch(base + "/devices/" + op, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify(body),
-            });
+            const res = await fetch(base + "/devices/" + path, {method});
             if (res.ok) {
                 listDevices(await res.json());
-            } else alert(op + ": " + res.status);
+            } else alert(method + " " + path + ": " + res.status);
         }
 
         // Names come from the devices themselves: text only, never HTML
         function listDevices (list)
         {
             $("waiting").replaceChildren(...list.waiting.map(d =>
-                    item(d.code, d.name + " " + spec(d), "허용",
-                            () => postDevices("allow", {code: d.code}))));
+                    item(d.id, d.name + " " + spec(d), "허용",
+                            () => changeDevices("POST", d.id + "/allow"))));
             $("mine").replaceChildren(...list.mine.map(d =>
                     item(d.name, spec(d) + " " + ago(d.last), "해제",
                             () => revoke(d))));
             if (!list.waiting.length) $("waiting").append(item("없음"));
             if (!list.mine.length) $("mine").append(item("없음"));
-            openIfJoined("waiting", list.waiting.map(d => d.code));
+            openIfJoined("waiting", list.waiting.map(d => d.id));
             openIfJoined("mine", list.mine.map(d => d.id));
         }
 
@@ -384,7 +381,7 @@ module AlbumPage
         function revoke (d)
         {
             if (confirm(d.name + " 기기를 해제할까요?")) {
-                postDevices("revoke", {id: d.id});
+                changeDevices("DELETE", d.id);
             }
         }
 

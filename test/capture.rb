@@ -119,16 +119,15 @@ module Capture
             save_json: {token: ["token"], code: ["code"]}],
         ["pair-waiting",      "GET", "/album/current", bearer: :token],
         ["pair-list",         "GET", "/album/devices", cookie: ADMIN],
-        ["pair-allow-cross",  "POST", "/album/devices/allow", cookie: ADMIN,
-            json: ->(l) { {code: l[:code]} }],
-        ["pair-allow",        "POST", "/album/devices/allow", cookie: ADMIN,
-            origin: ORIGIN, json: ->(l) { {code: l[:code]} },
-            save_json: {id: ["mine", 0, "id"]}],
+        ["pair-allow-cross",  "POST", ->(l, _) { "/album/devices/#{l[:code]}/allow" },
+            cookie: ADMIN],
+        ["pair-allow",        "POST", ->(l, _) { "/album/devices/#{l[:code]}/allow" },
+            cookie: ADMIN, origin: ORIGIN, save_json: {id: ["mine", 0, "id"]}],
         ["device-current",    "GET", "/album/current", bearer: :token],
         ["device-photo",      "GET", "/album/1/photo", bearer: :token],
         ["device-devices",    "GET", "/album/devices", bearer: :token],
-        ["pair-revoke",       "POST", "/album/devices/revoke", cookie: ADMIN,
-            origin: ORIGIN, json: ->(l) { {id: l[:id]} }],
+        ["pair-revoke",       "DELETE", ->(l, _) { "/album/devices/#{l[:id]}" },
+            cookie: ADMIN, origin: ORIGIN],
         ["device-revoked",    "GET", "/album/current", bearer: :token],
         ["pair-again",        "POST", "/album/pair", json: {name: "second"},
             save_json: {token: ["token"]}],
@@ -226,8 +225,8 @@ module Capture
             gsub(/"remain":\d+/, '"remain":REMAIN').
             gsub(/"token":"\h{64}"/, '"token":"TOKEN"').
             gsub(/album_device=\h{64}/, "album_device=TOKEN").
-            gsub(/"code":"[A-Z0-9]{6}"/, '"code":"CODE"').
-            gsub(/"id":"\h{8}"/, '"id":"ID"').
+            gsub(/"(code|id)":"[A-Z0-9]{6}"/, '"\\1":"CODE"').
+            gsub(%r{/devices/[A-Z0-9]{6}\b}, "/devices/CODE").
             gsub(/"last":\d+/, '"last":LAST').
             gsub(/^last-modified: .*$/, "last-modified: <date>")
     end
