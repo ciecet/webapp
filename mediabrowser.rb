@@ -18,7 +18,9 @@ class MediaBrowser
         @admins = admins
     end
 
-    def each_mp3 path, &proc
+    # Each mp3 at path or below it. Of a folder, only the entries that
+    # readable.(path) lets through, as in its listing.
+    def each_mp3 path, readable, &proc
         if File.file?(path)
             if path =~ /\.mp3$/i
                 yield path
@@ -27,7 +29,8 @@ class MediaBrowser
 
         if File.directory?(path)
             (Dir.new(path).sort - [".", ".."]).each { |ent|
-                each_mp3 path+"/"+ent, &proc
+                next unless readable.(path+"/"+ent)
+                each_mp3 path+"/"+ent, readable, &proc
             }
         end
     end
@@ -120,6 +123,15 @@ class MediaBrowser
         when "textpager"
             TextPager.new(hostpath).call ctx
         when "playlist", "playlistlow"
+            readable = ->(path) {
+                privileged || ctx.vars['LINK_GRANTED'] || canread?(path, user)
+            }
+            list = +""
+            each_mp3(hostpath, readable) { |mp3f|
+                list << mp3f << "\n"
+            }
+            raise WebApp::NotFound, "No mp3 to play" if list.empty?
+
             ctx.reply 200,
                 "Cache-Control: no-cache",
                 "Pragma: no-cache",
@@ -127,11 +139,6 @@ class MediaBrowser
                 "Content-Type: audio/mpeg"
 
             lowopt = ("-q 0 -V 0" if op == "playlistlow")
-
-            list = +""
-            each_mp3(hostpath) { |mp3f|
-                list << mp3f << "\n"
-            }
             ctx.stream WebApp::PipeBody.new(
                 "mpg123 -s --list - | lame -r --vbr-new #{lowopt} - -", input: list)
         when "ac"
@@ -293,8 +300,13 @@ class MediaBrowser
             out << audioPlayer if mp3s.size > 0
             if mp3s.size > 1
                 d = (bp+ap).join("/")
-                out << %(<h3><a href="#{signed_href(d, "playlist")}" onclick="return playAudio(href);">PlayAll</a>)
-                out << %( (<a href="#{signed_href(d, "playlistlow")}" onclick="return playAudio(href);">Low</a>)</h3>)
+                # a signed link plays the whole folder to whoever has it, so
+                # only an admin gets one
+                playall = ->(o) {
+                    privileged ? signed_href(d, o) : "/#{d.to_http}?o=#{o}"
+                }
+                out << %(<h3><a href="#{playall.("playlist")}" onclick="return playAudio(href);">PlayAll</a>)
+                out << %( (<a href="#{playall.("playlistlow")}" onclick="return playAudio(href);">Low</a>)</h3>)
             end
 
             mp3s.each_index { |i|

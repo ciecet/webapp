@@ -66,6 +66,7 @@ module Capture
         ["url-redirect",      "GET", "/media/link.url", cookie: ADMIN],
         ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
         ["playlist",          "GET", "/media/?o=playlist", cookie: ADMIN],
+        ["playlist-anon",     "GET", "/media/?o=playlist"],
 
         # signed links (no cookie), and tampered ones
         ["signed-video",      "GET", ->(l, _) { l[:video] }],
@@ -145,6 +146,8 @@ module Capture
         ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
         ["ac-grant",          "GET", "/media/private/secret.txt?a=1&o=ac&m=r", cookie: INVITE],
         ["private-granted",   "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
+        ["ac-grant-song",     "GET", "/media/song1.mp3?o=ac&m=r", cookie: INVITE],
+        ["playlist-guest",    "GET", "/media/?o=playlist", cookie: GUEST],
         ["acdir-clear",       "GET", "/media/sub?o=acdir&m=", cookie: INVITE],
         ["sub-after-clear",   "GET", "/media/sub", cookie: GUEST],
     ]
