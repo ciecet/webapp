@@ -48,6 +48,9 @@ module AlbumPage
         #devices h3 { margin: 10px 0 4px; font-size: 14px; }
         #devices ul { margin: 0; padding-left: 18px; }
         #devices b { font-size: 16px; letter-spacing: 1px; }
+        #fullscreen { padding: 1px 12px; }
+        #fullscreen svg { width: 14px; height: 14px; vertical-align: -2px;
+                fill: none; stroke: currentColor; stroke-width: 2.5; }
         #range { position: fixed; left: 0; right: 0; bottom: 36px;
                 text-align: center; }
         #range button { min-width: 32px; margin: 0 1px; padding: 3px;
@@ -65,6 +68,8 @@ module AlbumPage
           <div><span id="where"></span> <span id="remain"></span>
             <button id="newest">최신</button>
             <label><input type="checkbox" id="original"> 원본 그대로</label>
+            <button id="fullscreen" title="전체 화면"><svg viewBox="0 0 24 24">
+              <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
             #{login}</div>
           #{device ? unpair_part(device) : lists_part}
         </div>
@@ -391,6 +396,16 @@ module AlbumPage
             fetch(base + "/pair", {method: "DELETE"}).then(() =>
                     location.replace(base + "/pair"));
         }
+
+        // The page fills the screen, and the same button leaves it again. A
+        // browser that cannot do it gets no button.
+        $("fullscreen").onclick = () =>
+        {
+            if (document.fullscreenElement) {
+                document.exitFullscreen();
+            } else document.documentElement.requestFullscreen();
+        };
+        if (!document.fullscreenEnabled) $("fullscreen").remove();
 
         // Keeps the screen on while the page is shown. The browser drops the
         // lock each time the page is hidden, so it is asked for again when
