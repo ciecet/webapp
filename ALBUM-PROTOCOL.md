@@ -78,7 +78,7 @@ Starts pairing. Sent without a token.
 
 | field | | |
 |---|---|---|
-| `name` | required | shown to the user with the code, e.g. "living room frame"; 1 to 40 characters (Unicode code points) |
+| `name` | required | shown to the user with the code, e.g. "living room frame", until the user gives the device another name on /album; 1 to 40 characters (Unicode code points) |
 | `width`, `height` | optional | positive integers in pixels: the largest photo the device wants (see "Photo size and format") |
 | `format` | optional | `jpeg`, `png` or `webp`; the default format of every photo |
 

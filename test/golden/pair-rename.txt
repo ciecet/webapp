@@ -1,0 +1,8 @@
+PUT /album/devices/CODE/name
+origin: https://ciecet.net
+json: {"name":"거실 액자"}
+status: 200
+content-type: application/json
+body-size: 119
+---
+{"waiting":[],"mine":[{"id":"CODE","name":"거실 액자","width":20,"height":20,"format":"jpeg","last":LAST}]}

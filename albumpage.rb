@@ -59,6 +59,9 @@ module AlbumPage
         #devices summary { margin: 10px 0 4px; font-weight: bold; }
         #devices ul { margin: 0; padding-left: 18px; }
         #devices b { font-size: 16px; letter-spacing: 1px; }
+        #devices .name { padding: 0; border: 0; color: inherit;
+                background: none; text-decoration: underline dotted;
+                cursor: pointer; }
         #moves { position: fixed; left: 0; right: 0; bottom: 36px;
                 text-align: center; }
         #remain { margin-bottom: 6px;
@@ -344,10 +347,15 @@ module AlbumPage
             if (res.ok) listDevices(await res.json());
         }
 
-        // path: a device's id, and what to do with it after a slash
-        async function changeDevices (method, path)
+        // path: a device's id, and what to do with it after a slash; body:
+        // what to send, if anything
+        async function changeDevices (method, path, body)
         {
-            const res = await fetch(base + "/devices/" + path, {method});
+            const res = await fetch(base + "/devices/" + path, {
+                method,
+                headers: {"Content-Type": "application/json"},
+                body: body && JSON.stringify(body),
+            });
             if (res.ok) {
                 listDevices(await res.json());
             } else alert(method + " " + path + ": " + res.status);
@@ -356,14 +364,14 @@ module AlbumPage
         // Names come from the devices themselves: text only, never HTML
         function listDevices (list)
         {
-            $("waiting").replaceChildren(...list.waiting.map(d =>
-                    item(d.id, d.name + " " + spec(d), "허용",
-                            () => changeDevices("POST", d.id + "/allow"))));
-            $("mine").replaceChildren(...list.mine.map(d =>
-                    item(d.name, spec(d) + " " + ago(d.last), "해제",
-                            () => revoke(d))));
-            if (!list.waiting.length) $("waiting").append(item("없음"));
-            if (!list.mine.length) $("mine").append(item("없음"));
+            $("waiting").replaceChildren(...list.waiting.map(d => item(
+                    [d.id, named(d), spec(d)],
+                    "허용", () => changeDevices("POST", d.id + "/allow"))));
+            $("mine").replaceChildren(...list.mine.map(d => item(
+                    [named(d), spec(d), ago(d.last)],
+                    "해제", () => revoke(d))));
+            if (!list.waiting.length) $("waiting").append(item(["없음"]));
+            if (!list.mine.length) $("mine").append(item(["없음"]));
             openIfJoined("waiting", list.waiting.map(d => d.id));
             openIfJoined("mine", list.mine.map(d => d.id));
         }
@@ -385,18 +393,39 @@ module AlbumPage
             }
         }
 
-        function item (title, detail, label, action)
+        // The name the device sent, or the one given here; a click on it
+        // asks for a new one
+        function named (d)
+        {
+            const b = document.createElement("button");
+            b.className = "name";
+            b.textContent = d.name;
+            b.title = "이름 바꾸기";
+            b.onclick = () => rename(d);
+            return b;
+        }
+
+        function rename (d)
+        {
+            const name = prompt("새 이름", d.name)?.trim();
+            if (name && name !== d.name) {
+                changeDevices("PUT", d.id + "/name", {name});
+            }
+        }
+
+        // parts: text or elements, the first in bold, then the button
+        function item (parts, label, action)
         {
             const li = document.createElement("li");
             const b = document.createElement("b");
-            b.textContent = title;
+            b.append(parts[0]);
             li.append(b);
-            if (detail) li.append(" " + detail + " ");
+            for (const p of parts.slice(1)) if (p) li.append(" ", p);
             if (!label) return li;
             const button = document.createElement("button");
             button.textContent = label;
             button.onclick = action;
-            li.append(button);
+            li.append(" ", button);
             return li;
         }
 

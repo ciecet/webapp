@@ -114,7 +114,7 @@ module Capture
         ["album-bad-number",  "GET", "/album/01", cookie: ADMIN],
         ["album-anon",        "GET", "/album/current"],
 
-        # pairing: a device waits, is allowed, fetches, is revoked
+        # pairing: a device waits, is allowed, renamed, fetches, is revoked
         ["pair-start",        "POST", "/album/pair", json: PAIR,
             save_json: {token: ["token"], code: ["code"]}],
         ["pair-waiting",      "GET", "/album/current", bearer: :token],
@@ -123,6 +123,8 @@ module Capture
             cookie: ADMIN],
         ["pair-allow",        "POST", ->(l, _) { "/album/devices/#{l[:code]}/allow" },
             cookie: ADMIN, origin: ORIGIN, save_json: {id: ["mine", 0, "id"]}],
+        ["pair-rename",       "PUT", ->(l, _) { "/album/devices/#{l[:id]}/name" },
+            cookie: ADMIN, origin: ORIGIN, json: {name: "거실 액자"}],
         ["device-current",    "GET", "/album/current", bearer: :token],
         ["device-photo",      "GET", "/album/1/photo", bearer: :token],
         ["device-devices",    "GET", "/album/devices", bearer: :token],

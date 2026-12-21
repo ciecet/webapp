@@ -10,9 +10,10 @@ require_relative 'webapp'
 # code}; DELETE with the token ends it. Session (devices:) asks it about
 # the token on every other device request. The app's pages call manage,
 # where a logged-in user sees the waiting devices and their own, allows a
-# waiting one and revokes one of their own, naming each by its id in the
-# path. A waiting device's id is the code it shows, and stays its id once
-# allowed. What the fields mean is up to the app.
+# waiting one, revokes one of their own, or gives either a name of their
+# choice in place of the one the device sent, naming each by its id in
+# the path. A waiting device's id is the code it shows, and stays its id
+# once allowed. What the fields mean is up to the app.
 #
 # A browser can pair too, to use the app without a login of its own:
 # GET <app>/pair is a page that pairs it, shows the code, and goes on to
@@ -108,14 +109,17 @@ class Devices
 
     # Requests of the app's pages, for a logged-in user, at paths below
     # where the app mounts this: GET lists the waiting devices and the
-    # user's own; POST <id>/allow or DELETE <id> changes them, then lists
-    # them again.
+    # user's own; POST <id>/allow, PUT <id>/name {name} or DELETE <id>
+    # changes them, then lists them again.
     def manage ctx, user, path
         case [ctx.env['REQUEST_METHOD'], path]
         in ["GET", []]
         in ["POST", [id, "allow"]]
             same_site ctx
             allow ctx, id, user
+        in ["PUT", [id, "name"]]
+            same_site ctx
+            rename ctx, id, json_body(ctx)["name"], user
         in ["DELETE", [id]]
             same_site ctx
             revoke ctx, id, user
@@ -248,6 +252,28 @@ class Devices
         }
     end
 
+    # A waiting device, whose name stays once allowed, or one of the
+    # user's own
+    def rename ctx, id, name, user
+        name = checked_name(name)
+        @lock.synchronize {
+            expire
+            if (waiting = @waiting.values.find { |w| w[:code] == id })
+                ctx.log "pair: #{user} renamed #{id} " +
+                        "#{waiting[:name].inspect} to #{name.inspect}"
+                waiting[:name] = name
+            else
+                device = @paired.values.find { |d|
+                    d[:id] == id && d[:user] == user
+                } or raise WebApp::NotFound, "#{user} has no device #{id}"
+                ctx.log "pair: #{user} renamed #{describe(device)} " +
+                        "to #{name.inspect}"
+                device[:name] = name
+                save
+            end
+        }
+    end
+
     def revoke ctx, id, user
         @lock.synchronize {
             (key, device) = @paired.find { |_, d|
@@ -280,11 +306,7 @@ class Devices
 
     # name, width, height and format of a pair request, checked
     def device_info body
-        name = body["name"]
-        unless name.is_a?(String) && (1..40).cover?(name.length)
-            raise WebApp::BadRequest, "name #{name.inspect}"
-        end
-        info = {name:}
+        info = {name: checked_name(body["name"])}
         %w(width height).each { |k|
             v = body[k] or next
             unless v.is_a?(Integer) && (1..999_999_999).cover?(v)
@@ -299,6 +321,14 @@ class Devices
             info[:format] = f
         end
         info
+    end
+
+    # As a device sends it, or a user gives it
+    def checked_name name
+        unless name.is_a?(String) && (1..40).cover?(name.length)
+            raise WebApp::BadRequest, "name #{name.inspect}"
+        end
+        name
     end
 
     # A page of another site can make the browser post here, login cookie

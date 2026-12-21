@@ -187,6 +187,38 @@ class DevicesTest < Minitest::Test
         assert_equal [], JSON.parse(manage("GET").body)["mine"]
     end
 
+    def rename id, name, **opts
+        manage("PUT", "#{id}/name", body: {"name" => name}, **opts)
+    end
+
+    def names list
+        JSON.parse(manage("GET").body)[list].map { |d| d["name"] }
+    end
+
+    def test_a_waiting_device_keeps_its_new_name_once_allowed
+        code = JSON.parse(pair.body)["code"]
+        assert_equal 200, rename(code, "kitchen").status
+        assert_equal ["kitchen"], names("waiting")
+        allow(code)
+        assert_equal ["kitchen"], names("mine")
+        assert_equal 404, rename("AAAAAA", "x").status
+    end
+
+    def test_rename_a_paired_device
+        token = paired
+        id = JSON.parse(manage("GET").body)["mine"][0]["id"]
+        assert_equal 404, rename(id, "x", user: "b@example.com").status
+        assert_equal 403, rename(id, "x", origin: "https://x.com").status
+        [nil, "", "x" * 41, 7].each { |name|
+            assert_equal 400, rename(id, name).status
+        }
+        assert_equal 200, rename(id, "가" * 40).status
+        assert_equal 200, rename(id, "거실 액자").status
+        assert_equal "거실 액자", as_device(token)[1]['SESSION_DEVICE'][:name]
+        @devices = Devices.new("test", formats: %w(jpeg png), clock: @clock)
+        assert_equal ["거실 액자"], names("mine")
+    end
+
     def test_unpair
         waiting = JSON.parse(pair.body)["token"]
         assert_equal 204, unpair(waiting).status
