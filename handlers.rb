@@ -39,6 +39,11 @@ class Puma
             c.bind "tcp://#{@host}:#{@port}"
             c.threads 0, @threads
             c.app app
+
+            # After stopping on a SIGTERM, Puma raises it again to die of
+            # it. As process 1 of the container it can't, and would end
+            # with 1, a failure to systemd.
+            c.raise_exception_on_sigterm false
         }
         ::Puma::Launcher.new(conf).run
     end
