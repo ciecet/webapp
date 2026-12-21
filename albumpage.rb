@@ -36,25 +36,37 @@ module AlbumPage
                 text-shadow: 0 0 3px #000, 0 0 6px #000; }
         .panel { display: none; }
         body.ui .panel { display: block; }
+        .panel button { font: inherit; padding: 6px 12px; }
         .side { position: fixed; top: 35%; height: 30%; width: 64px;
                 font-size: 32px; color: #fff; border: 0;
                 background: rgba(0, 0, 0, 0.4); }
         .side:disabled { opacity: 0.2; }
         #prev { left: 0; }
         #next { right: 0; }
-        #devices { position: fixed; top: 0; right: 0; max-width: 440px;
-                max-height: 70%; overflow: auto; padding: 8px 14px;
-                background: rgba(0, 0, 0, 0.75); }
+        /* Two boxes side by side, or the device box below the other when
+           both do not fit; clicks between them pass through */
+        #top { position: fixed; top: 0; left: 0; right: 0;
+                pointer-events: none; }
+        #top > div { padding: 8px 14px; background: rgba(0, 0, 0, 0.75);
+                pointer-events: auto; }
+        #view { float: left; }
+        #view label { margin-left: 12px; }
+        #fullscreen svg { width: 16px; height: 16px; vertical-align: -3px;
+                fill: none; stroke: currentColor; stroke-width: 2.5; }
+        #devices { float: right; max-width: 440px; max-height: 70vh;
+                overflow: auto; }
+        #account { text-align: right; }
         #devices summary { margin: 10px 0 4px; font-weight: bold; }
         #devices ul { margin: 0; padding-left: 18px; }
         #devices b { font-size: 16px; letter-spacing: 1px; }
-        #fullscreen { padding: 1px 12px; }
-        #fullscreen svg { width: 14px; height: 14px; vertical-align: -2px;
-                fill: none; stroke: currentColor; stroke-width: 2.5; }
-        #range { position: fixed; left: 0; right: 0; bottom: 36px;
+        #moves { position: fixed; left: 0; right: 0; bottom: 36px;
                 text-align: center; }
-        #range button { min-width: 32px; margin: 0 1px; padding: 3px;
-                border: 0; color: #eee; background: rgba(0, 0, 0, 0.6); }
+        #remain { margin-bottom: 6px;
+                text-shadow: 0 0 3px #000, 0 0 6px #000; }
+        #range button, #newest { min-width: 32px; margin: 0 1px;
+                padding: 6px 3px; border: 0; color: #eee;
+                background: rgba(0, 0, 0, 0.6); }
+        #newest { margin-left: 12px; padding: 6px 10px; }
         #range .on { color: #000; background: #8cf; }
         #range .wait { opacity: 0.5; }
         </style>
@@ -63,15 +75,20 @@ module AlbumPage
         <div id="text"></div>
         <button id="prev" class="panel side">&#9664;</button>
         <button id="next" class="panel side">&#9654;</button>
-        <div id="range" class="panel"></div>
-        <div id="devices" class="panel">
-          <div><span id="where"></span> <span id="remain"></span>
-            <button id="newest">최신</button>
-            <label><input type="checkbox" id="original"> 원본 그대로</label>
+        <div id="top" class="panel">
+          <div id="view">
             <button id="fullscreen" title="전체 화면"><svg viewBox="0 0 24 24">
               <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
-            #{login}</div>
-          #{device ? unpair_part(device) : lists_part}
+            <label><input type="checkbox" id="original"> 원본 그대로</label>
+          </div>
+          <div id="devices">
+            <div id="account">#{login}</div>
+            #{device ? unpair_part(device) : lists_part}
+          </div>
+        </div>
+        <div id="moves" class="panel">
+          <div id="remain"></div>
+          <span id="range"></span><button id="newest">최신</button>
         </div>
         <script>
         const base = #{JSON.generate(base)};
@@ -235,7 +252,6 @@ module AlbumPage
         function redraw ()
         {
             if (!current || wanted === null) return;
-            $("where").textContent = wanted + " / " + current.number;
             $("prev").disabled = wanted <= oldest();
             $("next").disabled = wanted >= current.number;
             const cells = [];
