@@ -50,7 +50,7 @@ module AlbumPage
         #top > div { padding: 8px 14px; background: rgba(0, 0, 0, 0.75);
                 pointer-events: auto; }
         #view { float: left; }
-        #view label { margin-left: 12px; }
+        #view label, #view a { margin-left: 12px; }
         #fullscreen svg { width: 16px; height: 16px; vertical-align: -3px;
                 fill: none; stroke: currentColor; stroke-width: 2.5; }
         #devices { float: right; max-width: 440px; max-height: 70vh;
@@ -84,6 +84,7 @@ module AlbumPage
             <button id="fullscreen" title="전체 화면"><svg viewBox="0 0 24 24">
               <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
             <label><input type="checkbox" id="original"> 원본 그대로</label>
+            #{config_link(base) unless device}
           </div>
           <div id="devices">
             <div id="account">#{login}</div>
@@ -270,6 +271,24 @@ module AlbumPage
             $("range").replaceChildren(...cells);
         }
 
+        // No photo to show: the one on the screen, perhaps just turned off,
+        // goes too
+        function clear ()
+        {
+            wanted = null;
+            loaded = null;
+            current = null;
+            nextAt = null;
+            const old = $("photo").src;
+            $("photo").removeAttribute("src");
+            if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+            $("text").textContent = "사진이 아직 없습니다";
+            $("remain").textContent = "";
+            $("range").replaceChildren();
+            $("prev").disabled = true;
+            $("next").disabled = true;
+        }
+
         // Asks for the current number whenever remain runs out, and keeps
         // wanted in the kept range. Unless there was input in the last 5
         // seconds, moves one step on from the number wanted.
@@ -289,7 +308,7 @@ module AlbumPage
                     redraw();
                     delay = current.remain + 1;
                 } else {
-                    $("text").textContent = "사진이 아직 없습니다";
+                    clear();
                     delay = 60;
                 }
             } catch (e) {
@@ -521,6 +540,11 @@ module AlbumPage
         <p>이 브라우저를 액자로 쓰려면 <a href="#{base}/pair">페어링</a>하세요</p>
         </div></body></html>
         HTML
+    end
+
+    # To albumconfigpage.rb
+    def config_link base
+        %(<a href="#{base}/config">사진 고르기</a>)
     end
 
     def lists_part

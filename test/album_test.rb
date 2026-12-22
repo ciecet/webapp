@@ -32,12 +32,29 @@ class AlbumTest < Minitest::Test
         File.write(path, rel)
     end
 
-    def get path, user: "a@example.com"
+    def request method, path, user: "a@example.com", device: nil, **opts
         app = ->(ctx) {
             ctx.vars['SESSION_USER'] = user
+            ctx.vars['SESSION_DEVICE'] = device
             @album.call(ctx)
         }
-        Rack::MockRequest.new(WebApp::RackApp.new(app)).get(path)
+        Rack::MockRequest.new(WebApp::RackApp.new(app)).
+                request(method, path, opts)
+    end
+
+    def get path, **opts
+        request "GET", path, **opts
+    end
+
+    # Turns names in a folder on or off, as the config page does; answers
+    # what the folder is like then
+    def turn changes, folder = "", **opts
+        JSON.parse(patch(JSON.generate(changes), folder, **opts).body)
+    end
+
+    def patch body, folder = "", origin: "http://album.test", **opts
+        request "PATCH", "/config#{folder}", input: body,
+                "HTTP_HOST" => "album.test", "HTTP_ORIGIN" => origin, **opts
     end
 
     def info path = "/current", **opts
@@ -99,12 +116,21 @@ class AlbumTest < Minitest::Test
         assert_equal %w(a.jpg b.png sub/c.jpeg), texts.uniq.sort
     end
 
-    def test_new_photos_show_up_after_a_day
+    def test_new_photos_show_up_once_the_folder_is_walked_again
         4.times { info; @clock.now += INTERVAL }
         put "d.jpg"
         refute_equal "d.jpg", info["text"]
         @clock.now += Album::LIST_AGE
         assert_equal "d.jpg", info["text"]
+    end
+
+    def test_a_photo_gone_since_the_folder_was_walked_is_passed_over
+        info
+        %w(a.jpg b.png).each { |rel| File.delete File.join(@dir, rel) }
+        5.times {
+            @clock.now += INTERVAL
+            assert_equal "sub/c.jpeg", info["text"]
+        }
     end
 
     def test_photo_is_the_original_file
@@ -126,6 +152,99 @@ class AlbumTest < Minitest::Test
     def test_no_photo_yet
         FileUtils.rm_rf Dir.children(@dir).map { |e| File.join(@dir, e) }
         assert_equal 404, get("/current").status
+    end
+
+    def test_picks_only_what_the_account_has_on
+        turn({"." => false, "sub" => true})
+        3.times {
+            assert_equal "sub/c.jpeg", info["text"]
+            @clock.now += INTERVAL
+        }
+        others = 9.times.map {
+            text = info(user: "b@example.com")["text"]
+            @clock.now += INTERVAL
+            text
+        }
+        assert_equal %w(a.jpg b.png sub/c.jpeg), others.uniq.sort
+    end
+
+    def test_another_photo_follows_at_once_when_the_current_one_goes_off
+        text = info["text"]
+        (folder, name) = File.split(text)
+        turn({name => false}, folder == "." ? "" : "/#{folder}")
+        now = info
+        refute_equal text, now["text"]
+        assert_equal({"number" => 2, "remain" => INTERVAL, "kept" => 1},
+                now["current"])
+        assert_equal 404, get("/1").status
+    end
+
+    def test_a_kept_photo_going_off_takes_those_before_it_along
+        texts = 3.times.map { t = info["text"]; @clock.now += INTERVAL; t }
+        @clock.now -= INTERVAL
+        (folder, name) = File.split(texts[1])
+        turn({name => false}, folder == "." ? "" : "/#{folder}")
+        now = info
+        assert_equal [3, texts[2]], now.values_at("number", "text")
+        assert_equal 1, now["current"]["kept"]
+        assert_equal 404, get("/1").status
+    end
+
+    def test_numbers_go_on_after_all_were_off
+        info
+        turn({"." => false})
+        assert_equal 404, get("/current").status
+        turn({"." => true})
+        assert_equal 2, info["number"]
+    end
+
+    def test_config_tells_what_is_on
+        folder = turn({"sub" => false, "b.png" => false})
+        assert_equal({
+            "path" => [], "on" => true, "own" => true, "above" => nil,
+            "chosen" => 1, "total" => 3,
+            "folders" => [{"name" => "sub", "on" => false, "own" => true,
+                    "chosen" => 0, "total" => 1, "cover" => "sub/c.jpeg"}],
+            "photos" => [{"name" => "a.jpg", "on" => true, "own" => false},
+                    {"name" => "b.png", "on" => false, "own" => true}],
+        }, folder)
+        sub = turn({"c.jpeg" => true}, "/sub")
+        assert_equal [["sub"], false, true, true, 1],
+                sub.values_at("path", "on", "own", "above", "chosen")
+        sub = turn({"." => nil}, "/sub")
+        assert_equal [true, false], sub.values_at("on", "own")
+    end
+
+    def test_config_page_holds_the_folder_safely
+        put "</script>.jpg"
+        res = get("/config")
+        assert_equal 200, res.status
+        assert_includes res.body, 'u003c/script>.jpg'
+        assert_equal 1, res.body.scan("</script>").size
+        assert_equal 200, get("/config/sub").status
+        assert_equal 404, get("/config/none").status
+        assert_equal 404, get("/config/.webapp").status
+    end
+
+    def test_config_page_shows_new_photos_after_a_minute
+        get "/config"
+        put "d.jpg"
+        refute_includes get("/config").body, "d.jpg"
+        @clock.now += Album::CONFIG_LIST_AGE
+        assert_includes get("/config").body, "d.jpg"
+    end
+
+    def test_config_takes_changes_only_from_its_page_and_of_what_is_there
+        get "/config"
+        assert_equal 403, patch('{".": false}', origin: "http://b.test").status
+        assert_equal 403, patch('{".": false}', device: {id: "d"}).status
+        assert_equal 403, get("/config", device: {id: "d"}).status
+        assert_equal 404, patch('{"notes.txt": false}').status
+        assert_equal 404, patch('{"../a.jpg": false}', "/sub").status
+        assert_equal 400, patch('{"a.jpg": "no"}').status
+        assert_equal 400, patch('[]').status
+        assert_equal 400, patch('{').status
+        assert_empty Dir.glob("**/.webapp/album/*", base: @dir)
     end
 
     def test_page_asks_relative_to_the_album

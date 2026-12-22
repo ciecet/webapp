@@ -117,6 +117,20 @@ module Capture
         ["album-bad-number",  "GET", "/album/01", cookie: ADMIN],
         ["album-anon",        "GET", "/album/current"],
 
+        # choosing photos: off and on again, as the photo picked must stay
+        ["config-page",       "GET", "/album/config", cookie: ADMIN, omit_body: true],
+        ["config-thumbnail",  "GET", "/album/config/sub/two.png?o=thumbnail", cookie: ADMIN],
+        ["config-preview",    "GET", "/album/config/one.jpg?width=15", cookie: ADMIN],
+        ["config-cross",      "PATCH", "/album/config", cookie: ADMIN,
+            json: {sub: false}],
+        ["config-off",        "PATCH", "/album/config", cookie: ADMIN,
+            origin: ORIGIN, json: {sub: false}],
+        ["config-on",         "PATCH", "/album/config", cookie: ADMIN,
+            origin: ORIGIN, json: {sub: true}],
+        ["config-unknown",    "PATCH", "/album/config", cookie: ADMIN,
+            origin: ORIGIN, json: {".webapp" => false}],
+        ["config-anon",       "GET", "/album/config"],
+
         # pairing: a device waits, is allowed, renamed, fetches, is revoked
         ["pair-start",        "POST", "/album/pair", json: PAIR,
             save_json: {token: ["token"], code: ["code"]}],

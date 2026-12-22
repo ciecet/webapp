@@ -1,0 +1,9 @@
+GET /album/config/sub/two.png?o=thumbnail
+status: 200
+content-type: image/png
+cache-control: no-cache
+accept-ranges: bytes
+last-modified: <date>
+body-size: 126
+---
+sha256: 2ca36493680da478d514ba82354bd0524c5f5d655fd4945107307fafe18a724d

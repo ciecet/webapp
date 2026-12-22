@@ -1,0 +1,8 @@
+PATCH /album/config
+origin: https://ciecet.net
+json: {"sub":false}
+status: 200
+content-type: application/json
+body-size: 210
+---
+{"path":[],"on":true,"own":true,"above":null,"chosen":1,"total":2,"folders":[{"name":"sub","on":false,"own":true,"chosen":0,"total":1,"cover":"sub/two.png"}],"photos":[{"name":"one.jpg","on":true,"own":false}]}

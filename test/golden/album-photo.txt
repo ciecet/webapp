@@ -1,9 +1,9 @@
 GET /album/1/photo
 status: 200
-content-type: image/png
+content-type: image/jpeg
 cache-control: no-cache
 accept-ranges: bytes
 last-modified: <date>
-body-size: 144
+body-size: 303
 ---
-sha256: 17dfbfaba205704b13cafe37f923d3e34b18c7751720f817e4d516b70761d1c0
+sha256: f5996d9edeba613f69df9795abc986aff0f5db085e4a512c7e549ce6f03f43d7

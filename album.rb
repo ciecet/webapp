@@ -2,6 +2,9 @@ require 'json'
 require_relative 'webapp'
 require_relative 'imageconverter'
 require_relative 'albumpage'
+require_relative 'albumconfigpage'
+require_relative 'foldersettings'
+require_relative 'thumbnail'
 
 # Photo frame for browsers and paired devices; ALBUM-PROTOCOL.md has the
 # requests. Each account gets its own numbered sequence of photos picked
@@ -10,13 +13,17 @@ require_relative 'albumpage'
 # fetch each photo. The album itself (GET <album>) is the page for browsers,
 # in albumpage.rb.
 #
-# All of it lives in memory: after a restart the numbers start over at 1.
+# Only photos the account has on are picked (foldersettings.rb). It turns
+# them on and off at <album>/config, in albumconfigpage.rb.
+#
+# The sequences live in memory: after a restart the numbers start over at 1.
 class Album
     KEPT = 10                               # numbers answered per account
     INTERVAL = 10                           # a new photo after this; a few
                                             # minutes, once it is all built
     IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i    # as MediaBrowser shows them
-    LIST_AGE = 24*60*60                     # walk the folder once a day
+    LIST_AGE = 10*60                        # walk the folder again after this
+    CONFIG_LIST_AGE = 60                    # but show new photos in config
     TEXT_SIZE = 1024                        # bytes, as the protocol says
 
     # The default clock: seconds that never go back, unlike Time.now when
@@ -36,8 +43,10 @@ class Album
         @clock = clock
         @random = random
         @lock = Mutex.new
-        @sequences = {}     # user => {history: [[number, path], ...], changed:}
-        @photos = []
+        # user => {number:, history: [[number, path], ...], changed:}
+        @sequences = {}
+        @photos = {}        # folder => paths of the photos in it
+        @scope = FolderSettings.new(@folder, "album", default: true)
         @listed = nil
         @converter = ImageConverter.new
     end
@@ -54,6 +63,9 @@ class Album
         end
         raise WebApp::Forbidden, "no user" unless user
         return manage_devices(ctx, user, path.drop(1)) if path[0] == "devices"
+        if path[0] == "config"
+            return configure(ctx, user, path.drop(1), base, login)
+        end
 
         (history, remain) = sequence(user)
         case path
@@ -67,7 +79,7 @@ class Album
         in [/\A[1-9]\d*\z/ => n]
             describe ctx, entry(history, n), history, remain
         in [/\A[1-9]\d*\z/ => n, "photo"]
-            photo ctx, *entry(history, n)
+            photo ctx, entry(history, n)[1], "photo #{n}"
         else
             raise WebApp::NotFound, "no such album request"
         end
@@ -76,16 +88,19 @@ class Album
     private
 
     # The account's sequence as of now, moved on first if the interval has
-    # passed: [history, remain]. history is [[number, path], ...], oldest
-    # first; it stays empty while the folder has no photo.
+    # passed or the current photo was turned off: [history, remain]. history
+    # is [[number, path], ...], oldest first; it is empty while the account
+    # has no photo on.
     def sequence user
         @lock.synchronize {
             now = @clock.now
-            seq = (@sequences[user] ||= {history: [], changed: nil})
-            due = !seq[:changed] || now - seq[:changed] >= INTERVAL
-            if due && (path = pick(seq[:history]))
-                last = seq[:history].last
-                seq[:history] << [last ? last[0] + 1 : 1, path]
+            seq = (@sequences[user] ||=
+                    {number: 0, history: [], changed: nil})
+            drop_turned_off user, seq[:history]
+            due = seq[:history].empty? || now - seq[:changed] >= INTERVAL
+            if due && (path = pick(user, seq[:history]))
+                seq[:number] += 1
+                seq[:history] << [seq[:number], path]
                 seq[:history].shift if seq[:history].size > KEPT
                 seq[:changed] = now
             end
@@ -94,19 +109,38 @@ class Album
         }
     end
 
-    # A photo not in the history, unless there are no others
-    def pick history
-        photos = photo_list
-        (photos - history.map(&:last)).sample(random: @random) ||
-                photos.sample(random: @random)
+    # A photo turned off is kept no longer, nor are those before it: the
+    # numbers kept are always in a row, up to the current one
+    def drop_turned_off user, history
+        last = history.rindex { |_, path| !@scope.file_on?(user, path) }
+        history.shift(last + 1) if last
     end
 
-    # Paths below the folder. Walking the whole tree takes a while, so the
-    # list is kept for a day.
-    def photo_list
+    # A photo not in the history, unless there are no others. One moved or
+    # deleted since the folder was walked is passed over.
+    def pick user, history
+        photos = chosen(user)
+        [photos - history.map(&:last), photos].each { |from|
+            path = from.shuffle(random: @random).find { |photo|
+                File.file?(File.join(@folder, photo))
+            }
+            return path if path
+        }
+        nil
+    end
+
+    def chosen user
+        photo_list.flat_map { |folder, paths|
+            @scope.select(user, folder, paths)
+        }
+    end
+
+    # Paths below the folder, by the folder each is in. Walking the whole
+    # tree takes a while, so the list is kept for LIST_AGE.
+    def photo_list max_age = LIST_AGE
         now = @clock.now
-        if !@listed || now - @listed >= LIST_AGE
-            @photos = scan
+        if !@listed || now - @listed >= max_age
+            @photos = scan.group_by { |path| File.dirname(path) }
             @listed = now
         end
         @photos
@@ -143,10 +177,141 @@ class Album
         @devices.manage ctx, user, path
     end
 
+    # Where a logged-in user turns photos on and off, at the path of a
+    # folder or a photo below <album>/config. A folder's page shows what is
+    # in it, and changes it with PATCH {name: on, ...}, where "." names the
+    # folder itself, and on is true, false, or null to follow the folder
+    # above. A photo is there to look at, large or as a thumbnail.
+    def configure ctx, user, path, base, login
+        if ctx.vars['SESSION_DEVICE']
+            raise WebApp::Forbidden, "photos are chosen from a browser"
+        end
+        rel = path.empty? ? "." : path.join("/")
+        case ctx.env['REQUEST_METHOD']
+        when "GET"
+            if @lock.synchronize { photo?(rel) }
+                return preview(ctx, rel)
+            end
+            folder = @lock.synchronize {
+                photo_list CONFIG_LIST_AGE
+                listing(user, rel)
+            }
+            ctx.reply 200, "Content-Type: text/html; charset=utf-8",
+                    "Cache-Control: no-cache"
+            ctx.io.write AlbumConfigPage.html(base, login, folder)
+        when "PATCH"
+            ctx.require_same_site
+            changes = config_changes(ctx)
+            folder = @lock.synchronize {
+                changes.each { |name, on| turn user, rel, name, on }
+                listing(user, rel)
+            }
+            ctx.log "album: #{user} set #{changes} in #{rel.inspect}"
+            ctx.reply 200, "Content-Type: application/json"
+            ctx.io.write JSON.generate(folder)
+        else
+            raise WebApp::NotFound, "no such config request"
+        end
+    end
+
+    def config_changes ctx
+        changes = JSON.parse(ctx.content.to_s)
+        unless changes.is_a?(Hash) &&
+                changes.values.all? { |on| [true, false, nil].include?(on) }
+            raise WebApp::BadRequest, "not {name: true, false or null, ...}"
+        end
+        changes
+    rescue JSON::ParserError => e
+        raise WebApp::BadRequest, "bad JSON: #{e.message}"
+    end
+
+    def photo? path
+        photo_list[File.dirname(path)]&.include?(path)
+    end
+
+    # Only what the photo list has can be turned on or off, so no name leads
+    # out of the folder
+    def turn user, folder, name, on
+        path = [folder, name].reject { |s| s == "." }.join("/")
+        if path.empty?
+            @scope.set user, ".", ".", on
+        elsif photo?(path)
+            @scope.set user, *File.split(path), on
+        elsif photo_list.any? { |f, _| "#{f}/".start_with?("#{path}/") }
+            @scope.set user, path, ".", on
+        else
+            raise WebApp::NotFound, "no photo or folder #{path.inspect}"
+        end
+    end
+
+    # What the config page shows of a folder. chosen and total count the
+    # photos in it and below; on tells what the folder itself is set to,
+    # which goes for all in it without a setting of their own; own tells
+    # that on is such a setting, not that of the folder above. above tells
+    # the latter: null for the root, whose on is always its own.
+    def listing user, folder
+        photos = below(folder, photo_list.values.flatten)
+        if photos.empty? && folder != "."
+            raise WebApp::NotFound, "no photos in #{folder.inspect}"
+        end
+        chosen = below(folder, chosen(user))
+        chosen_in = chosen.group_by { |path| subfolder(path) }
+        photos_in = photos.group_by { |path| subfolder(path) }
+        here = photos_in.delete(nil) || []
+        chosen_here = chosen_in.fetch(nil, []).to_set
+        {
+            path: folder == "." ? [] : folder.split("/"),
+            on: @scope.folder_on?(user, folder),
+            own: folder == "." || !@scope.own(user, folder).nil?,
+            above: (@scope.folder_on?(user, File.dirname(folder)) unless
+                    folder == "."),
+            chosen: chosen.size,
+            total: photos.size,
+            folders: photos_in.map { |name, inside|
+                path = folder == "." ? name : "#{folder}/#{name}"
+                {
+                    name: name,
+                    on: @scope.folder_on?(user, path),
+                    own: !@scope.own(user, path).nil?,
+                    chosen: chosen_in.fetch(name, []).size,
+                    total: inside.size,
+                    cover: inside.first,
+                }
+            },
+            photos: here.map { |name|
+                {
+                    name: name,
+                    on: chosen_here.include?(name),
+                    own: !@scope.own(user, folder, name).nil?,
+                }
+            },
+        }
+    end
+
+    # Those of photos in the folder or below it, as paths from there
+    def below folder, photos
+        return photos if folder == "."
+        prefix = "#{folder}/"
+        photos.filter_map { |path|
+            path.delete_prefix(prefix) if path.start_with?(prefix)
+        }
+    end
+
+    # nil for a photo that is in no subfolder
+    def subfolder path
+        (name, slash) = path.partition("/")
+        name unless slash.empty?
+    end
+
+    def preview ctx, rel
+        return photo(ctx, rel, "preview") unless ctx.queries["o"] == "thumbnail"
+        WebApp::File.new(Thumbnail.of(File.join(@folder, rel))).call ctx
+    end
+
     # The original as is, unless the query or the device's pairing asks for
     # a size or a format; each comes from the query first. Each photo sent
-    # goes to the log: who asked, and what they got.
-    def photo ctx, number, rel
+    # goes to the log: who asked, what for, and what they got.
+    def photo ctx, rel, purpose
         path = File.join(@folder, rel)
         device = ctx.vars['SESSION_DEVICE']
         paired = device || {}
@@ -160,7 +325,7 @@ class Album
 
         who = device ? "device #{device[:id]} #{device[:name].inspect}" :
                 "browser"
-        sent = "album: #{ctx.vars['SESSION_USER']} #{who}: photo #{number} " +
+        sent = "album: #{ctx.vars['SESSION_USER']} #{who}: #{purpose} " +
                 "#{rel.inspect}"
         unless width || height || format
             ctx.log "#{sent}: the original, #{File.size(path)} bytes"

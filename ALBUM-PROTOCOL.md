@@ -13,13 +13,18 @@ last section is reference only: one way a device could behave, not a rule.
 - For each account the server keeps a numbered sequence of photos. When the
   account's change interval has passed, it picks a new photo and appends it.
   The newest photo is the *current* one.
-- Every device of an account gets the same sequence.
+- Every device of an account gets the same sequence. It has only photos the
+  user has turned on for the account, at /album/config in a browser.
 - Numbers start at 1 and grow by one with each new photo. When the server
   restarts, the sequence starts over from 1.
 - The server answers only for the most recent numbers (today the last 10).
   `current.kept` in every answer tells how many.
-- The sequence moves on time alone. A photo that cannot be sent keeps its
-  number, and a failed photo request changes nothing in the sequence.
+- The sequence moves on time alone, except that when the user turns the
+  current photo off, a new one follows at once. A photo that cannot be sent
+  keeps its number, and a failed photo request changes nothing in the
+  sequence.
+- When the user turns a kept photo off, the server no longer answers for its
+  number, nor for those before it.
 - Each photo comes with a text to show with it.
 - Looking back through the kept numbers changes nothing on the server or on
   other devices.
@@ -111,7 +116,7 @@ The current photo. Answer 200:
 | `types` | what can be fetched for this number, each at `/album/<number>/<type>`. Today always `["photo"]`; more types may come later |
 | `current.number` | the newest number |
 | `current.remain` | seconds until the next photo, counted from this answer; at least 1, fits in a signed 32-bit integer |
-| `current.kept` | how many numbers the server answers for: `current.number - kept + 1` up to `current.number`. When the next photo comes, the oldest of them may drop out |
+| `current.kept` | how many numbers the server answers for: `current.number - kept + 1` up to `current.number`. When the next photo comes, or the user turns photos off, the oldest of them may drop out |
 
 A JSON answer is at most 8 KB.
 
@@ -144,7 +149,7 @@ valid.
 | 400 | bad JSON, field or query |
 | 401 | the token is not valid: revoked, unpaired, or the pairing expired. Pair again |
 | 403 | waiting for the user to allow the device; body `{"code": "K7QF2M"}` |
-| 404 | `/album/current`: paired, but the album has no photo yet. `/album/<number>`: the number is not kept. A photo: the number is not kept, or its file is gone |
+| 404 | `/album/current`: paired, but the album has no photo yet, or the user has turned all of them off. `/album/<number>`: the number is not kept. A photo: the number is not kept, or its file is gone |
 | 5xx | server trouble |
 
 ## Photo size and format

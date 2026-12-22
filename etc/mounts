@@ -1,5 +1,5 @@
 # Host directories the application uses (see etc/site.rb), one per line.
 # Each is mounted at the same path in the container, writable: MediaBrowser
-# keeps .webapp/ data in them. Symlinks in them that point elsewhere need
+# and Album keep .webapp/ data in them. Symlinks in them that point elsewhere need
 # their targets listed too.
 /path/to/media

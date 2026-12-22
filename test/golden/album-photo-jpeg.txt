@@ -3,4 +3,4 @@ status: 200
 content-type: image/jpeg
 body-size: 303
 ---
-sha256: dd34c1bd0b82c91cf7810c4fa455022aa13abbd1472e9b56121d71e1c19c9623
+sha256: f5996d9edeba613f69df9795abc986aff0f5db085e4a512c7e549ce6f03f43d7
