@@ -1,7 +1,7 @@
-POST /media/sub/deeper/deep.txt?o=ac&m=off
+POST /media/sub/deeper/deep.txt?o=ac&m=off&invitee=guest@example.com
 origin: https://ciecet.net
 status: 200
 content-type: text/html; charset=utf-8
-body-size: 606
+body-size: 736
 ---
-<div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media">hello&nbsp;world.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media">song1.mp3</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub">sub</a></div><div><span class="setting own"><input type="checkbox" disabled></span> <a href="/media/sub/deeper">sub/deeper/deep.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub">sub/nested.txt</a></div>
+<div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media?invitee=guest@example.com">hello&nbsp;world.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media?invitee=guest@example.com">song1.mp3</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub?invitee=guest@example.com">sub</a></div><div><span class="setting own"><input type="checkbox" disabled></span> <a href="/media/sub/deeper?invitee=guest@example.com">sub/deeper/deep.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub?invitee=guest@example.com">sub/nested.txt</a></div>

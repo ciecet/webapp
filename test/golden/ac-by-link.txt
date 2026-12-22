@@ -1,4 +1,4 @@
-GET /media/private/secret.txt?o=ac&m=on
+GET /media/private/secret.txt?o=ac&m=on&invitee=guest@example.com
 status: 403
 content-type: text/html
 body-size: 76

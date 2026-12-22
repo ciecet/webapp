@@ -1,7 +1,7 @@
-POST /media/private/secret.txt?o=ac&m=follow
+POST /media/private/secret.txt?o=ac&m=follow&invitee=guest@example.com
 origin: https://ciecet.net
 status: 200
 content-type: text/html; charset=utf-8
-body-size: 250
+body-size: 302
 ---
-<div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media">hello&nbsp;world.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub">sub/nested.txt</a></div>
+<div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media?invitee=guest@example.com">hello&nbsp;world.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub?invitee=guest@example.com">sub/nested.txt</a></div>

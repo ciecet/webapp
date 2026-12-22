@@ -58,6 +58,12 @@ class MediaBrowser
             }"><input type="checkbox"></label> )
     end
 
+    # What a link to a folder needs, to stay with the account that the access
+    # page is about
+    def access_query account
+        "?invitee=#{account.to_http}" if account
+    end
+
     # Every setting of an account, each with a link to the page that has its
     # checkbox
     def settingList account, bp
@@ -67,14 +73,12 @@ class MediaBrowser
             page = File.directory?(path) ? names : names[0..-2]
             %(<div><span class="setting own"><input type="checkbox" disabled#{
                 " checked" if on}></span> <a href="/#{
-                (bp+page).join("/").to_http}">#{
+                (bp+page).join("/").to_http}#{access_query(account)}">#{
                 names.empty? ? "HOME" : names.join("/").to_html}</a></div>)
         }
         items.join
     end
 
-    # Names account in its request: the invitee cookie is that of the access
-    # page opened last, which may be another person's
     def accessScript account
         %{<script type="text/javascript">
             #{SettingBox::SCRIPT}
@@ -160,8 +164,7 @@ class MediaBrowser
         user = ctx.vars['SESSION_USER']
         if @access.admin?(user)
             privileged = true
-            invitee = ctx.cookies["invitee"]
-            invitee = ctx.queries["invitee"] if ctx.queries.include?("invitee")
+            invitee = ctx.queries["invitee"]
             if invitee && !(invitee == 'anyone' ||
                     invitee =~ /\A[a-zA-Z0-9.]+@[a-zA-Z0-9.]+\z/)
                 invitee = nil
@@ -238,7 +241,7 @@ class MediaBrowser
 
             out << %(<div style='position:absolute;top:20px;right:20px;float:right;text-align:right;background-color:rgba(255,255,255,0.7);'>)
             if privileged
-                out << %([<a href="?invitee=#{"anyone" unless invitee}">#{invitee ? "-" : "+"}</a>])
+                out << %([<a href="?#{"invitee=anyone" unless invitee}">#{invitee ? "-" : "+"}</a>])
             end
             out << %(#{ctx.vars['SESSION_HTML']}</div>)
 
@@ -252,15 +255,16 @@ class MediaBrowser
                 out << %{)<div id="settings">#{settingList(invitee, bp)}</div></div>}
             end
 
+            to = access_query(invitee)
             out2 = []
-            out2 << %(<a href="/#{bp.join("/").to_http}">HOME</a>)
+            out2 << %(<a href="/#{bp.join("/").to_http}#{to}">HOME</a>)
             ap.each_index { |i|
                 p = (bp+ap[0..i]).join("/").to_http
                 if invitee
                     check = checkbox(([@source]+ap[0..i]).join("/"), p, invitee,
                             "crumb")
                 end
-                out2 << %(#{check}<a href="/#{p}">#{ap[i].to_html}</a>)
+                out2 << %(#{check}<a href="/#{p}#{to}">#{ap[i].to_html}</a>)
             }
             out << %(<h2>#{out2.join(" / ")}</h2>)
 
@@ -286,7 +290,7 @@ class MediaBrowser
                 if invitee
                     check = checkbox(hostpath+"/#{e}", p, invitee, "entry")
                 end
-                out << %(<b>[DIR]</b> #{check}<a href="/#{(bp+ap+[e]).join("/").to_http}">#{e.to_html}</a><br>)
+                out << %(<b>[DIR]</b> #{check}<a href="/#{p}#{to}">#{e.to_html}</a><br>)
             }
 
             out << %{
@@ -420,8 +424,6 @@ class MediaBrowser
                 "Cache-Control: no-cache",
                 "Pragma: no-cache",
                 "Connection: close",
-                "Set-Cookie: invitee=#{invitee}; " +
-                        "Path=/#{bp.join("/").to_http}; HttpOnly",
                 "Content-Type: text/html"
             ctx.io.puts out.string
         when "thumbnail"
@@ -456,10 +458,11 @@ class MediaBrowser
             out << ap.join(" / ").to_html
             out << %(</title></head><body style="font-size:150%;">)
 
+            to = access_query(invitee)
             out2 = []
-            out2 << %(<a href="/#{bp.join("/").to_http}">HOME</a>)
+            out2 << %(<a href="/#{bp.join("/").to_http}#{to}">HOME</a>)
             ap.each_index { |i|
-                out2 << %(<a href="/#{(bp+ap[0..i]).join("/").to_http}">#{ap[i].to_html}</a>)
+                out2 << %(<a href="/#{(bp+ap[0..i]).join("/").to_http}#{to}">#{ap[i].to_html}</a>)
             }
             out << %(<h2>#{out2.join(" / ")}</h2>)
 

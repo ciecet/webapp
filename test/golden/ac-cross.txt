@@ -1,4 +1,4 @@
-POST /media/private?o=ac&m=on
+POST /media/private?o=ac&m=on&invitee=guest@example.com
 origin: https://example.com
 status: 403
 content-type: text/html

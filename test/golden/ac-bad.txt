@@ -1,4 +1,4 @@
-POST /media/private?o=ac&m=r
+POST /media/private?o=ac&m=r&invitee=guest@example.com
 origin: https://ciecet.net
 status: 400
 content-type: text/html

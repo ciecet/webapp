@@ -15,7 +15,7 @@ require_relative 'fixtures'
 module Capture
     ADMIN = "testuser=#{Fixtures::ADMIN}"
     GUEST = "testuser=#{Fixtures::GUEST}"
-    INVITE = "#{ADMIN}; invitee=#{Fixtures::GUEST}"
+    TO_GUEST = "invitee=#{Fixtures::GUEST}"
     ORIGIN = "https://ciecet.net"
     KEEP_HEADERS = %w(content-type location set-cookie content-range
                       cache-control accept-ranges last-modified
@@ -158,47 +158,49 @@ module Capture
             json: {name: "test browser", cookie: true}],
 
         # access-control changes (these mutate the fixture tree)
-        ["invitee-page",      "GET", "/media/?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
-        ["ac-by-link",        "GET", "/media/private/secret.txt?o=ac&m=on", cookie: INVITE],
-        ["ac-cross",          "POST", "/media/private?o=ac&m=on", cookie: INVITE,
+        ["invitee-page",      "GET", "/media/?#{TO_GUEST}", cookie: ADMIN],
+        ["ac-by-link",        "GET", "/media/private/secret.txt?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN],
+        ["ac-cross",          "POST", "/media/private?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: "https://example.com"],
         ["ac-guest",          "POST", "/media/private?o=ac&m=on", cookie: GUEST,
             origin: ORIGIN],
-        ["ac-bad",            "POST", "/media/private?o=ac&m=r", cookie: INVITE,
+        ["ac-old-cookie",     "POST", "/media/private?o=ac&m=on",
+            cookie: "#{ADMIN}; #{TO_GUEST}", origin: ORIGIN],
+        ["ac-bad",            "POST", "/media/private?o=ac&m=r&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
-        ["ac-gone",           "POST", "/media/private/none?o=ac&m=on", cookie: INVITE,
+        ["ac-gone",           "POST", "/media/private/none?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["private-still-denied", "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
-        ["ac-grant",          "POST", "/media/private/secret.txt?o=ac&m=on", cookie: INVITE,
+        ["ac-grant",          "POST", "/media/private/secret.txt?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["private-granted",   "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
         ["private-on-the-way", "GET", "/media/private", cookie: GUEST],
-        ["ac-revoke",         "POST", "/media/private/secret.txt?o=ac&m=follow", cookie: INVITE,
+        ["ac-revoke",         "POST", "/media/private/secret.txt?o=ac&m=follow&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
-        ["ac-revoke-again",   "POST", "/media/private/secret.txt?o=ac&m=follow", cookie: INVITE,
+        ["ac-revoke-again",   "POST", "/media/private/secret.txt?o=ac&m=follow&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["private-revoked",   "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
         ["private-hidden",    "GET", "/media/private", cookie: GUEST],
         ["invitee-newline",   "GET", "/media/sub?invitee=a@b.c%0ax", cookie: ADMIN],
-        ["ac-grant-song",     "POST", "/media/song1.mp3?o=ac&m=on", cookie: INVITE,
+        ["ac-grant-song",     "POST", "/media/song1.mp3?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["playlist-guest",    "GET", "/media/?o=playlist", cookie: GUEST],
 
         # a folder goes for all below it, but for what has its own setting
-        ["ac-grant-folder",   "POST", "/media/sub?o=ac&m=on", cookie: INVITE,
+        ["ac-grant-folder",   "POST", "/media/sub?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
-        ["ac-deny-below",     "POST", "/media/sub/deeper/deep.txt?o=ac&m=off", cookie: INVITE,
+        ["ac-deny-below",     "POST", "/media/sub/deeper/deep.txt?o=ac&m=off&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["sub-after-grant",   "GET", "/media/sub", cookie: GUEST],
         ["deeper-after-grant", "GET", "/media/sub/deeper", cookie: GUEST],
-        ["deeper-access",     "GET", "/media/sub/deeper?invitee=#{Fixtures::GUEST}", cookie: ADMIN],
+        ["deeper-access",     "GET", "/media/sub/deeper?#{TO_GUEST}", cookie: ADMIN],
 
         # the album shows a guest only what they may read
         ["album-guest-none",  "GET", "/album/current", cookie: GUEST],
         ["album-guest-none-page", "GET", "/album", cookie: GUEST],
         ["config-guest-none", "GET", "/album/config", cookie: GUEST],
         ["pair-guest-none",   "GET", "/album/devices", cookie: GUEST],
-        ["ac-grant-photo",    "POST", "/media/album/sub?o=ac&m=on", cookie: INVITE,
+        ["ac-grant-photo",    "POST", "/media/album/sub?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["album-guest",       "GET", "/album/current", cookie: GUEST],
         ["config-guest",      "PATCH", "/album/config", cookie: GUEST,
