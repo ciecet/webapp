@@ -23,8 +23,7 @@ class SessionTest < Minitest::Test
     def as user, users:, query: ""
         sid = SecureRandom.hex(20)
         now = Time.now.to_i
-        Session.class_variable_get(:@@sessions)[sid] =
-                {state: :authenticated, user:, stime: now, ctime: now}
+        sessions[sid] = {state: :authenticated, user:, stime: now}
         seen = nil
         app = ->(ctx) { seen = ctx.vars['SESSION_USER']; ctx.reply 200 }
         res = Rack::MockRequest.new(WebApp::RackApp.new(
@@ -79,11 +78,7 @@ class SessionTest < Minitest::Test
     # the cookie, and Google's address
     def start page, cookie = nil
         res = follow(site, cookie, page)
-        unless cookie
-            cookie = res["set-cookie"][/sid=\h+/]
-            res = follow(site, cookie, res["location"])
-        end
-        [cookie, URI(res["location"])]
+        [res["set-cookie"][/sid=\h+/], URI(res["location"])]
     end
 
     # The login that went to google comes back, as the account of code
@@ -167,11 +162,8 @@ class SessionTest < Minitest::Test
         assert_equal 403, finish(cookie, google, "good").status
 
         (cookie, google) = start("/open?o=login")
-        states = Session.class_variable_get(:@@sessions).
-                fetch(cookie.delete_prefix("sid="))[:oauth_states]
+        states = sessions.fetch(cookie.delete_prefix("sid="))[:oauth_states]
         states.transform_values! { |started| started - 60*60 }
-        start "/open?o=login", cookie
-        assert_equal 1, states.size
         assert_equal 403, finish(cookie, google, "good").status
         assert_equal "", user(cookie)
     end
@@ -190,22 +182,55 @@ class SessionTest < Minitest::Test
         assert_equal 404, follow(site, nil, "/oauth?state=0a1b&code=x").status
     end
 
-    def test_a_visit_drops_the_sessions_past_the_timeout
-        sessions = Session.class_variable_get(:@@sessions)
+    def sessions = Session.class_variable_get(:@@sessions)
+
+    # Most visitors, bots among them, never log in
+    def test_a_visit_without_a_login_leaves_nothing
+        before = sessions.keys
+        res = follow(site, nil, "/open")
+        assert_equal [200, nil], [res.status, res["set-cookie"]]
+        assert_equal before, sessions.keys
+    end
+
+    def test_a_login_starting_drops_the_sessions_of_no_more_use
         now = Time.now.to_i
-        sessions["old"] = {state: :anonymous, ctime: now - 101}
-        sessions["new"] = {state: :anonymous, ctime: now - 99}
+        in_since = ->(age) { {state: :authenticated, stime: now - age} }
+        started = ->(age) {
+            {state: :anonymous, oauth_states: {"x" => now - age}}
+        }
+        sessions.clear
+        sessions.update "in" => in_since.(99), "expired" => in_since.(101),
+                "under way" => started.(3599), "given up" => started.(3600),
+                "out" => {state: :anonymous, stime: now}
         app = WebApp::RackApp.new(Session.new(->(ctx) {}, timeout: 100))
-        sid = Rack::MockRequest.new(app).get("/")["set-cookie"][/sid=(\h+)/, 1]
-        refute_includes sessions, "old"
-        assert_includes sessions, "new"
-        assert_equal :anonymous, sessions[sid][:state]
+        Rack::MockRequest.new(app).get("/?o=login")
+        assert_equal ["in", "under way"], sessions.keys[0..-2]
+    end
+
+    # The cookie lasts as long as the login, whenever its session began
+    def test_a_finished_login_renews_the_cookie
+        (cookie, google) = start("/open?o=login")
+        assert_match(/\A#{cookie}; .*Max-Age=#{Session::DEFAULT_TIMEOUT};/,
+                finish(cookie, google, "good")["set-cookie"])
+    end
+
+    def test_a_login_survives_its_session_being_dropped_meanwhile
+        (cookie, google) = start("/open?o=login")
+        real = GOOGLE.instance_method(:fetch_access_token!)
+        test = self
+        GOOGLE.define_method(:fetch_access_token!) { test.sessions.clear }
+        assert_equal 302, finish(cookie, google, "good").status
+        assert_equal USER, user(cookie)
+    ensure
+        GOOGLE.define_method(:fetch_access_token!, real)
     end
 
     # Two instances on one host name, at / and /dev
     def test_an_instance_below_a_path_has_its_own_cookie
         app = WebApp::RackApp.new(Session.new(->(ctx) { ctx.reply 200 }))
-        cookie = -> { Rack::MockRequest.new(app).get("/")["set-cookie"] }
+        cookie = -> {
+            Rack::MockRequest.new(app).get("/?o=login")["set-cookie"]
+        }
         assert_includes cookie.(), "; Path=/;"
         ENV['BASE_PATH'] = "/dev"
         assert_includes cookie.(), "; Path=/dev;"

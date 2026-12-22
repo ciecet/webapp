@@ -78,21 +78,22 @@ class Session
         base.empty? ? "/" : base
     end
 
-    # Starts a session, for each visit without a cookie of one, and returns
-    # its id. Bots start many, so this is where old ones are dropped.
-    def start
-        sid = SecureRandom.hex(20)
-        @@lock.synchronize {
-            drop_old
-            @@sessions[sid] = {:state => :anonymous, :ctime => Time.now.to_i}
-        }
-        sid
+    # The header that gives the browser the cookie of its session, for as
+    # long as a login made now lasts
+    def cookie ctx, sid
+        secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
+        "Set-Cookie: sid=#{sid}; Path=#{cookie_path}; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}"
     end
 
-    # Those older than the timeout; under the lock
+    # Those neither logged in nor on the way there; under the lock
     def drop_old
         now = Time.now.to_i
-        @@sessions.delete_if { |_, s| now - (s[:stime] || s[:ctime] || 0) > @timeout }
+        @@sessions.delete_if { |_, s|
+            s[:oauth_states]&.delete_if { |_, started|
+                now - started >= LOGIN_TIMEOUT
+            }
+            !logged_in?(s) && s[:oauth_states].to_h.empty?
+        }
     end
 
     # Writes all sessions, dropping the old ones.
@@ -106,10 +107,11 @@ class Session
         }
     end
 
-    # Sends the browser to Google, and keeps the state in its session: only a
-    # login that returns with it is one this browser started. Until then the
-    # browser is as it was, and may start other logins meanwhile.
-    def start_login ctx, session
+    # Sends the browser to Google, and keeps the state in its session, a new
+    # one if it has none: only a login that returns with the state is one this
+    # browser started. Until then the browser is as it was, and may start
+    # other logins meanwhile.
+    def start_login ctx, sid
         # => "https://example.org/oauth/authorization?response_type=code&client_id=client_id&redirect_uri=http://localhost:8080/oauth2/callback"
         # google's example
         #https://accounts.google.com/o/oauth2/v2/auth?
@@ -129,20 +131,21 @@ class Session
         # code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7
 
         state = login_state(ctx)
-        now = Time.now.to_i
         @@lock.synchronize {
-            states = (session[:oauth_states] ||= {})
-            states.delete_if { |_, started| now - started >= LOGIN_TIMEOUT }
-            states[state] = now
+            drop_old
+            sid = SecureRandom.hex(20) unless @@sessions.key?(sid)
+            session = (@@sessions[sid] ||= {:state => :anonymous})
+            (session[:oauth_states] ||= {})[state] = Time.now.to_i
         }
-        ctx.reply 302, %(Location: #{
+        ctx.reply 302, cookie(ctx, sid), %(Location: #{
             Session.createClient.authorization_uri(state:)})
     end
 
     # Logs the browser in as whoever Google says. One that fails changes
     # nothing.
-    def finish_login ctx, session
+    def finish_login ctx, sid
         # the callback must carry a state we sent (login CSRF), once
+        session = @@sessions[sid]
         started = session && @@lock.synchronize {
             session[:oauth_states]&.delete(ctx.queries['state'])
         }
@@ -184,11 +187,15 @@ decoded_id_token
                     "Authentication failed: #{email} is not verified"
         end
 
-        session[:stime] = Time.now.to_i
-        session[:user] = email
-        session[:state] = :authenticated
+        @@lock.synchronize {
+            session[:stime] = Time.now.to_i
+            session[:user] = email
+            session[:state] = :authenticated
+            # it may have been dropped while Google was asked
+            @@sessions[sid] = session
+        }
         save
-        ctx.reply 302, %(Location: #{login_page(ctx)})
+        ctx.reply 302, cookie(ctx, sid), %(Location: #{login_page(ctx)})
     end
 
     def logged_in? session
@@ -228,7 +235,7 @@ decoded_id_token
 
         # back from Google
         if ctx.queries['code'] && ctx.queries['state']
-            return finish_login(ctx, session)
+            return finish_login(ctx, sid)
         end
 
         # a browser's device cookie, answered as a token, unless its user is
@@ -243,17 +250,6 @@ decoded_id_token
                 return @app.call(ctx)
             when :refused then return
             end
-        end
-
-        # ensure session data
-        unless sid && session
-            sid = start
-            secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
-            ctx.reply 302,
-                "Set-Cookie: sid=#{sid}; Path=#{cookie_path}; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}",
-                %(Location: #{curl}#{
-                    "?o=login" if ctx.queries["o"] == "login"})
-            return
         end
 
         if logged_in?(session)
@@ -276,7 +272,7 @@ decoded_id_token
             end
         elsif (@users && !@devices) || ctx.queries["o"] == "login"
             # with devices, the app offers pairing besides the login
-            start_login ctx, session
+            start_login ctx, sid
         else
             ctx.vars['SESSION_HTML'] = %([<a href="?o=login">login by google-id</a>])
             @app.call ctx

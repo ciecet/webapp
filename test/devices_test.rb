@@ -306,8 +306,7 @@ class DevicesTest < Minitest::Test
                 res.headers["set-cookie"])
 
         # the app's page: as without the cookie, for the login
-        sid = as_browser(cookie, "/")[0].headers["set-cookie"][/sid=\h+/]
-        (res, seen) = as_browser("#{cookie}; #{sid}", "/")
+        (res, seen) = as_browser(cookie, "/")
         assert_equal 200, res.status
         assert_equal({}, seen)
     end
@@ -318,19 +317,13 @@ class DevicesTest < Minitest::Test
                 origin: "https://ciecet.net")
         cookie = res.headers["set-cookie"][/test_device=\h{64}/]
         allow(JSON.parse(res.body)["code"])
-        (res, seen) = as_browser(cookie, "/current?o=login")
-        assert_nil seen
-        assert_equal 302, res.status
-
-        # after the redirect: on to Google, not the app
         ENV['GOOGLE_CLIENT_ID'] ||= "test"
-        sid = res.headers["set-cookie"][/sid=\h+/]
-        assert res.headers["location"].end_with?("/current?o=login")
-        (res, seen) = as_browser("#{cookie}; #{sid}", "/current?o=login")
+        (res, seen) = as_browser(cookie, "/current?o=login")
         assert_nil seen
         assert_match %r{\Ahttps://accounts.google.com/}, res.headers["location"]
 
         # the frame goes on as the device until the login is done
+        sid = res.headers["set-cookie"][/sid=\h+/]
         (_, seen) = as_browser("#{cookie}; #{sid}")
         assert_equal USER, seen['SESSION_USER']
     end
@@ -343,11 +336,7 @@ class DevicesTest < Minitest::Test
             ctx.reply 200
         }
         session = Session.new(probe, users: [USER], devices: @devices)
-        res = request(session, "GET", "/current")
-        assert_equal 302, res.status        # for the sid cookie only
-        sid = res.headers["set-cookie"][/sid=\h+/]
-        assert_equal 200, request(session, "GET", "/current", cookie: sid).
-                status
+        assert_equal 200, request(session, "GET", "/current").status
         assert_equal({}, seen)
     end
 
@@ -355,8 +344,6 @@ class DevicesTest < Minitest::Test
         ENV['GOOGLE_CLIENT_ID'] ||= "test"
         session = Session.new(->(ctx) { ctx.reply 200 }, users: [USER])
         res = request(session, "GET", "/current")
-        sid = res.headers["set-cookie"][/sid=\h+/]
-        res = request(session, "GET", "/current", cookie: sid)
         assert_match %r{\Ahttps://accounts.google.com/}, res.headers["location"]
     end
 end

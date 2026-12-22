@@ -1,6 +1,6 @@
 GET /doc/
 status: 302
-location: https://ciecet.net/doc
+location: https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=test-client-id&redirect_uri=https://ciecet.net/oauth&response_type=code&scope=openid%20email%20profile&state=token=TOKEN%26url=/doc
 set-cookie: sid=SID; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax; Secure
 body-size: 0
 ---
