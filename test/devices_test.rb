@@ -322,12 +322,17 @@ class DevicesTest < Minitest::Test
         assert_nil seen
         assert_equal 302, res.status
 
-        # after the redirect, without ?o=login: on to Google, not the app
+        # after the redirect: on to Google, not the app
         ENV['GOOGLE_CLIENT_ID'] ||= "test"
         sid = res.headers["set-cookie"][/sid=\h+/]
-        (res, seen) = as_browser("#{cookie}; #{sid}")
+        assert res.headers["location"].end_with?("/current?o=login")
+        (res, seen) = as_browser("#{cookie}; #{sid}", "/current?o=login")
         assert_nil seen
         assert_match %r{\Ahttps://accounts.google.com/}, res.headers["location"]
+
+        # the frame goes on as the device until the login is done
+        (_, seen) = as_browser("#{cookie}; #{sid}")
+        assert_equal USER, seen['SESSION_USER']
     end
 
     # Not to the login: the app offers pairing besides it
@@ -351,7 +356,6 @@ class DevicesTest < Minitest::Test
         session = Session.new(->(ctx) { ctx.reply 200 }, users: [USER])
         res = request(session, "GET", "/current")
         sid = res.headers["set-cookie"][/sid=\h+/]
-        res = request(session, "GET", "/current", cookie: sid)
         res = request(session, "GET", "/current", cookie: sid)
         assert_match %r{\Ahttps://accounts.google.com/}, res.headers["location"]
     end

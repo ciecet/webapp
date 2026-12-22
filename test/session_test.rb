@@ -45,9 +45,11 @@ class SessionTest < Minitest::Test
     end
 
     # Google's part of a login, which takes the code and knows who it is
+    ACCOUNTS = {"good" => USER, "other" => "b@example.com"}
     GOOGLE = Struct.new(:code) do
-        def fetch_access_token! = code == "good" || raise("code #{code}")
-        def decoded_id_token = {"email" => USER, "email_verified" => true}
+        def fetch_access_token! = ACCOUNTS.fetch(code)
+        def decoded_id_token =
+            {"email" => ACCOUNTS[code], "email_verified" => true}
     end
 
     def with_google
@@ -58,11 +60,13 @@ class SessionTest < Minitest::Test
         Session.define_singleton_method(:createClient, real)
     end
 
-    # An app at a path, and what Google returns to, as etc/site.rb has them
+    # An app for one account, another for anyone, logged in or not, and what
+    # Google returns to, as etc/site.rb has them
     def site
         page = ->(ctx) { ctx.reply 200; ctx.io.write ctx.vars['SESSION_USER'] }
         Rack::MockRequest.new(WebApp::RackApp.new(WebApp::AppMap.new(
                 "/oauth" => Session.new,
+                "/open" => Session.new(page),
                 "/app" => Session.new(page, users: [USER]))))
     end
 
@@ -71,12 +75,29 @@ class SessionTest < Minitest::Test
                 "HTTP_HOST" => "a.test", "HTTP_COOKIE" => cookie)
     end
 
-    # Starts a login at a page: the browser's cookie, and Google's address
-    def start page
-        res = site.get(page, "HTTP_HOST" => "a.test")
-        cookie = res["set-cookie"][/sid=\h+/]
-        2.times { res = follow(site, cookie, res["location"]) }
+    # Starts a login at a page, in a new browser unless its cookie is given:
+    # the cookie, and Google's address
+    def start page, cookie = nil
+        res = follow(site, cookie, page)
+        unless cookie
+            cookie = res["set-cookie"][/sid=\h+/]
+            res = follow(site, cookie, res["location"])
+        end
         [cookie, URI(res["location"])]
+    end
+
+    # The login that went to google comes back, as the account of code
+    def finish cookie, google, code
+        state = Rack::Utils.parse_query(google.query)["state"]
+        with_google {
+            follow(site, cookie, "#{state[/url=(.*)/, 1]}?" +
+                    Rack::Utils.build_query(state:, code:))
+        }
+    end
+
+    # Who the browser is logged in as: "" for no one
+    def user cookie
+        follow(site, cookie, "/open").body
     end
 
     def test_a_login_comes_back_to_the_page_that_started_it
@@ -105,12 +126,54 @@ class SessionTest < Minitest::Test
     def test_a_login_another_browser_started_is_refused
         (_, google) = start("/app")
         (other, _) = start("/app")
-        state = Rack::Utils.parse_query(google.query)["state"]
-        with_google {
-            res = follow(site, other, "/app?" +
-                    Rack::Utils.build_query(state:, code: "good"))
-            assert_equal 403, res.status
+        assert_equal 403, finish(other, google, "good").status
+        assert_equal 403, finish(nil, google, "good").status
+        assert_equal "", user(other)
+    end
+
+    # Other tabs of the browser ask for more pages while Google asks who it
+    # is; an album page does so on its own
+    def test_a_login_under_way_changes_nothing_for_other_requests
+        (cookie, google) = start("/open?o=login")
+        assert_equal "accounts.google.com", google.host
+        2.times {
+            res = follow(site, cookie, "/open/current")
+            assert_equal [200, ""], [res.status, res.body]
         }
+        assert_equal 302, finish(cookie, google, "good").status
+        assert_equal USER, user(cookie)
+    end
+
+    def test_of_two_logins_at_once_both_work_and_the_later_stays
+        (cookie, first) = start("/open?o=login")
+        (_, second) = start("/open?o=login", cookie)
+        assert_equal 302, finish(cookie, second, "good").status
+        assert_equal USER, user(cookie)
+        assert_equal 302, finish(cookie, first, "other").status
+        assert_equal "b@example.com", user(cookie)
+    end
+
+    def test_a_login_that_fails_changes_nothing
+        (cookie, first) = start("/open?o=login")
+        (_, second) = start("/open?o=login", cookie)
+        finish cookie, first, "good"
+        assert_equal 500, finish(cookie, second, "unknown").status
+        assert_equal USER, user(cookie)
+    end
+
+    def test_a_login_comes_back_only_once_and_within_an_hour
+        (cookie, google) = start("/open?o=login")
+        assert_equal 302, finish(cookie, google, "good").status
+        assert_equal 403, finish(cookie, google, "good").status
+
+        (cookie, google) = start("/open?o=login")
+        states = Session.class_variable_get(:@@sessions).
+                fetch(cookie.delete_prefix("sid="))[:oauth_states]
+        states.transform_values! { |started| started - 60*60 }
+        start "/open?o=login", cookie
+        assert_equal 1, states.size
+        assert_equal 403, finish(cookie, google, "good").status
+        assert_equal "", user(cookie)
     end
 
     def test_a_returned_login_goes_to_no_other_host

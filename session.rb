@@ -13,6 +13,7 @@ require_relative 'signedlink'
 class Session
 
     DEFAULT_TIMEOUT = 7*24*60*60
+    LOGIN_TIMEOUT = 60*60       # for Google's part of a login
     # Sessions survive restarts in a private state directory.
     DBFILE = File.join(WebApp.state_dir, "sessions.json")
 
@@ -79,11 +80,11 @@ class Session
 
     # Starts a session, for each visit without a cookie of one, and returns
     # its id. Bots start many, so this is where old ones are dropped.
-    def start state
+    def start
         sid = SecureRandom.hex(20)
         @@lock.synchronize {
             drop_old
-            @@sessions[sid] = {:state => state, :ctime => Time.now.to_i}
+            @@sessions[sid] = {:state => :anonymous, :ctime => Time.now.to_i}
         }
         sid
     end
@@ -103,6 +104,96 @@ class Session
             File.open(tmp, "w", 0600) { |f| f.write JSON.generate(@@sessions) }
             File.rename tmp, DBFILE
         }
+    end
+
+    # Sends the browser to Google, and keeps the state in its session: only a
+    # login that returns with it is one this browser started. Until then the
+    # browser is as it was, and may start other logins meanwhile.
+    def start_login ctx, session
+        # => "https://example.org/oauth/authorization?response_type=code&client_id=client_id&redirect_uri=http://localhost:8080/oauth2/callback"
+        # google's example
+        #https://accounts.google.com/o/oauth2/v2/auth?
+        #client_id=424911365001.apps.googleusercontent.com&
+        #response_type=code&
+        #scope=openid%20email&
+        #redirect_uri=https://oauth2-login-demo.example.com/code&
+        #state=security_token%3D138r5719ru3e1%26url%3Dhttps://oauth2-login-demo.example.com/myHome&
+        #login_hint=jsmith@example.com&
+        #openid.realm=example.com&
+        #hd=example.com
+
+        # => OAuth2::Response
+        # google example
+        # https://oa2cb.example.com/code?
+        # state=security_token%3D138r5719ru3e1%26url%3Dhttps://oa2cb.example.com/myHome&
+        # code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7
+
+        state = login_state(ctx)
+        now = Time.now.to_i
+        @@lock.synchronize {
+            states = (session[:oauth_states] ||= {})
+            states.delete_if { |_, started| now - started >= LOGIN_TIMEOUT }
+            states[state] = now
+        }
+        ctx.reply 302, %(Location: #{
+            Session.createClient.authorization_uri(state:)})
+    end
+
+    # Logs the browser in as whoever Google says. One that fails changes
+    # nothing.
+    def finish_login ctx, session
+        # the callback must carry a state we sent (login CSRF), once
+        started = session && @@lock.synchronize {
+            session[:oauth_states]&.delete(ctx.queries['state'])
+        }
+        unless started && Time.now.to_i - started < LOGIN_TIMEOUT
+            raise WebApp::Forbidden, "OAuth state mismatch"
+        end
+
+        client = Session::createClient
+        client.code = ctx.queries['code']
+        client.fetch_access_token!
+
+        # Token request
+        #POST /oauth2/v4/token HTTP/1.1
+        #Host: www.googleapis.com
+        #Content-Type: application/x-www-form-urlencoded
+        #
+        #code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7&
+        #client_id=8819981768.apps.googleusercontent.com&
+        #client_secret={client_secret}&
+        #redirect_uri=https://oauth2-login-demo.example.com/code&
+        #grant_type=authorization_code
+
+        # Token response
+        #access_token    A token that can be sent to a Google API.
+        #id_token    A JWT that contains identity information about the user that is digitally signed by Google.
+        #expires_in  The remaining lifetime of the access token.
+        #token_type  Identifies the type of token returned. At this time, this field always has the value Bearer.
+        #refresh_token (optional)    This field is only present if access_type=offline is included in the authentication request. For details, see Refresh tokens.
+
+=begin
+decoded_id_token
+{"iss"=>"https://accounts.google.com", "at_hash"=>"HK6E_P6Dh8Y93mRNtsDB1Q", "aud"=>"1234987819200.apps.googleusercontent.com", "sub"=>"10769150350006150715113082367", "email_verified"=>true, "azp"=>"1234987819200.apps.googleusercontent.com", "email"=>"jsmith@example.com", "iat"=>1353601026, "exp"=>1353604926, "name"=>"J Smith", "picture"=>"https://example.com/photo.jpg", "given_name"=>"J", "family_name"=>"Smith", "locale"=>"en"}
+=end
+        token = client.decoded_id_token
+        email = token["email"]
+        # who it is only: its access is checked on each request (allowed?)
+        unless token["email_verified"]
+            raise WebApp::Forbidden,
+                    "Authentication failed: #{email} is not verified"
+        end
+
+        session[:stime] = Time.now.to_i
+        session[:user] = email
+        session[:state] = :authenticated
+        save
+        ctx.reply 302, %(Location: #{login_page(ctx)})
+    end
+
+    def logged_in? session
+        session && session[:state] == :authenticated &&
+                Time.now.to_i - session[:stime] < @timeout
     end
 
     # A login is for all paths; whether its account may come in is each
@@ -135,13 +226,16 @@ class Session
         sid = ctx.cookies['sid']
         session = @@sessions[sid]
 
+        # back from Google
+        if ctx.queries['code'] && ctx.queries['state']
+            return finish_login(ctx, session)
+        end
+
         # a browser's device cookie, answered as a token, unless its user is
-        # logged in, or logging in or out: the Google login goes first (see
-        # devices.rb)
-        state = session && session[:state]
-        logged_in = state == :authenticated &&
-                Time.now.to_i - session[:stime] < @timeout && allowed?(session)
-        if @devices && !ctx.queries["o"] && state != :trylogin && !logged_in
+        # logged in, or on the way in or out: the Google login goes first
+        # (see devices.rb)
+        if @devices && !ctx.queries["o"] &&
+                !(logged_in?(session) && allowed?(session))
             case @devices.grant_cookie(ctx)
             when :granted
                 ctx.vars['SESSION_HTML'] =
@@ -153,125 +247,39 @@ class Session
 
         # ensure session data
         unless sid && session
-            # the redirect drops ?o=login: the state keeps it
-            sid = start(ctx.queries["o"] == "login" ? :trylogin : :anonymous)
+            sid = start
             secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
             ctx.reply 302,
                 "Set-Cookie: sid=#{sid}; Path=#{cookie_path}; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}",
-                %(Location: #{curl})
+                %(Location: #{curl}#{
+                    "?o=login" if ctx.queries["o"] == "login"})
             return
         end
 
-        case session[:state]
-        when :anonymous
-            # with devices, the app offers pairing besides the login
-            if (@users && !@devices) || ctx.queries["o"] == "login"
-                session[:state] = :trylogin
+        if logged_in?(session)
+            if ctx.queries["o"] == "logout"
+                # then as anonymous, below
+                session[:state] = :anonymous
+                save
                 ctx.reply 302, %(Location: #{curl})
+            elsif !allowed?(session)
+                # with the way out, to log in as another account
+                ctx.log "403 #{session[:user]} is not allowed here"
+                ctx.reply 403, "Content-Type: text/html; charset=utf-8"
+                ctx.io.write %(<!DOCTYPE html><html><body>#{
+                    session[:user].to_s.to_html} is not allowed here. [<a
+                    href="?o=logout">logout</a>]</body></html>)
             else
-                ctx.vars['SESSION_HTML'] = %([<a href="?o=login">login by google-id</a>])
+                ctx.vars['SESSION_USER'] = session[:user]
+                ctx.vars['SESSION_HTML'] = %([<a href="?o=logout">logout</a>])
                 @app.call ctx
             end
-        when :authenticated
-            if (Time.now.to_i - session[:stime]) < @timeout
-                if ctx.queries["o"] == "logout"
-                    # then as anonymous, above
-                    session[:state] = :anonymous
-                    save
-                    ctx.reply 302, %(Location: #{curl})
-                elsif !allowed?(session)
-                    # with the way out, to log in as another account
-                    ctx.log "403 #{session[:user]} is not allowed here"
-                    ctx.reply 403, "Content-Type: text/html; charset=utf-8"
-                    ctx.io.write %(<!DOCTYPE html><html><body>#{
-                        session[:user].to_s.to_html} is not allowed here. [<a
-                        href="?o=logout">logout</a>]</body></html>)
-                else
-                    ctx.vars['SESSION_USER'] = session[:user]
-                    ctx.vars['SESSION_HTML'] = %([<a href="?o=logout">logout</a>])
-                    @app.call ctx
-                end
-            else
-                session[:state] = :trylogin
-                ctx.reply 302, %(Location: #{curl})
-            end
-        when :trylogin
-
-            unless ctx.queries['code']
-                # => "https://example.org/oauth/authorization?response_type=code&client_id=client_id&redirect_uri=http://localhost:8080/oauth2/callback"
-                # google's example
-                #https://accounts.google.com/o/oauth2/v2/auth?
-                #client_id=424911365001.apps.googleusercontent.com&
-                #response_type=code&
-                #scope=openid%20email&
-                #redirect_uri=https://oauth2-login-demo.example.com/code&
-                #state=security_token%3D138r5719ru3e1%26url%3Dhttps://oauth2-login-demo.example.com/myHome&
-                #login_hint=jsmith@example.com&
-                #openid.realm=example.com&
-                #hd=example.com
-
-                # => OAuth2::Response
-                # google example
-                # https://oa2cb.example.com/code?
-                # state=security_token%3D138r5719ru3e1%26url%3Dhttps://oa2cb.example.com/myHome&
-                # code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7
-
-                session[:oauth_state] = login_state(ctx)
-                auth_uri = Session.createClient.authorization_uri(state: session[:oauth_state])
-                ctx.reply 302, %(Location: #{auth_uri})
-                return
-            end
-
-            # the callback must carry the state we sent (login CSRF)
-            expected = session.delete(:oauth_state)
-            got = ctx.queries['state']
-            unless expected && got && Rack::Utils.secure_compare(expected, got)
-                raise WebApp::Forbidden, "OAuth state mismatch"
-            end
-
-            client = Session::createClient
-            client.code = ctx.queries['code']
-            client.fetch_access_token!
-
-            # Token request
-            #POST /oauth2/v4/token HTTP/1.1
-            #Host: www.googleapis.com
-            #Content-Type: application/x-www-form-urlencoded
-            #
-            #code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7&
-            #client_id=8819981768.apps.googleusercontent.com&
-            #client_secret={client_secret}&
-            #redirect_uri=https://oauth2-login-demo.example.com/code&
-            #grant_type=authorization_code
-
-            # Token response
-            #access_token    A token that can be sent to a Google API.
-            #id_token    A JWT that contains identity information about the user that is digitally signed by Google.
-            #expires_in  The remaining lifetime of the access token.
-            #token_type  Identifies the type of token returned. At this time, this field always has the value Bearer.
-            #refresh_token (optional)    This field is only present if access_type=offline is included in the authentication request. For details, see Refresh tokens.
-
-=begin
-decoded_id_token
-{"iss"=>"https://accounts.google.com", "at_hash"=>"HK6E_P6Dh8Y93mRNtsDB1Q", "aud"=>"1234987819200.apps.googleusercontent.com", "sub"=>"10769150350006150715113082367", "email_verified"=>true, "azp"=>"1234987819200.apps.googleusercontent.com", "email"=>"jsmith@example.com", "iat"=>1353601026, "exp"=>1353604926, "name"=>"J Smith", "picture"=>"https://example.com/photo.jpg", "given_name"=>"J", "family_name"=>"Smith", "locale"=>"en"}
-=end
-            token = client.decoded_id_token
-            email = token["email"]
-            # who it is only: its access is checked on each request (allowed?)
-            unless token["email_verified"]
-                session.replace :state => :anonymous
-                raise WebApp::Forbidden,
-                        "Authentication failed: #{email} is not verified"
-            end
-
-            session[:stime] = Time.now.to_i
-            session[:user] = email
-            session[:state] = :authenticated
-            save
-            ctx.reply 302, %(Location: #{login_page(ctx)})
-            return
+        elsif (@users && !@devices) || ctx.queries["o"] == "login"
+            # with devices, the app offers pairing besides the login
+            start_login ctx, session
         else
-            raise "Invalid session state."
+            ctx.vars['SESSION_HTML'] = %([<a href="?o=login">login by google-id</a>])
+            @app.call ctx
         end
     end
 end

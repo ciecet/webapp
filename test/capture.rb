@@ -92,7 +92,6 @@ module Capture
         # Session redirect flow, up to the Google hand-off
         ["session-new",       "GET", "/doc/", save_sid: true],
         ["session-anonymous", "GET", "/doc/", use_sid: true],
-        ["session-trylogin",  "GET", "/doc/", use_sid: true],
         ["session-bad-state", "GET", "/doc/?code=x&state=forged", use_sid: true],
         ["sid-in-query",      "GET", ->(_, sid) { "/doc/?sid=#{sid}" }],
 
