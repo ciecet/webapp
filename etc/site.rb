@@ -18,6 +18,7 @@ devices = Devices.new("album", formats: ImageConverter::FORMATS)
 album = Album.new("/path/to/media/picture", users, devices:)
 
 WebApp::AppMap.new(
+    "/oauth" => Session.new,    # Google returns every login here
     "/media" => Session.new(MediaBrowser.new("/path/to/media", users)),
     "/test" => Session.new(WebApp::Dump.new, users:),    # shows request details
     "/doc" => Session.new(WebApp::Dir.new("/path/to/media/doc"), users:),

@@ -14,6 +14,9 @@ versions before moving from one to the other.
 - In `etc/site.rb`, `Album` takes the list of users after its folder, as
   `MediaBrowser` does, and the `Session` of `/album` takes no `users:`
   anymore. Take the lines from the template.
+- Google returns logins to `https://ciecet.net/oauth` instead of
+  `/media`. Register it for the client in the Google console, and take the
+  `/oauth` line of the template into `etc/site.rb`.
 - To go back, stop the instances, delete the files (not folders) in every
   `.webapp/access` of the media tree, unpack the backup there, and put the
   old `etc/site.rb` back. Access given in between is lost.

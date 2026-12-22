@@ -280,7 +280,8 @@ module Capture
         else
             out << "sha256: #{Digest::SHA256.hexdigest(body)}\n"
         end
-        out.gsub(/sid=\h{40}/, "sid=SID").gsub(/state=\h{32}/, "state=STATE").
+        out.gsub(/sid=\h{40}/, "sid=SID").
+            gsub(/state=token=\h{32}/, "state=token=TOKEN").
             gsub(/exp=\d+&sig=\h{64}/, "exp=EXP&sig=SIG").
             gsub(/"remain":\d+/, '"remain":REMAIN').
             gsub(/"token":"\h{64}"/, '"token":"TOKEN"').

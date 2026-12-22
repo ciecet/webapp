@@ -75,8 +75,8 @@ TESTS
     thumbnail_test (made once, where MediaBrowser looks),
     imageconverter_test (sizes, formats, cache), devices_test (pairing,
     and the token checks Session makes with it), session_test (which
-    accounts get in), webapp_test (which app AppMap gives a path to).
-    One alone:
+    accounts get in, and a login's way), webapp_test (which app AppMap
+    gives a path to). One alone:
 
         tools/test ruby test/album_test.rb
 
@@ -120,8 +120,11 @@ SECRETS
     * GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
         - Google OAuth2 client
         - used by session.rb
-        - optional GOOGLE_REDIRECT_URI (default https://ciecet.net/media);
-          it must be registered for the client in the Google console
+        - optional GOOGLE_REDIRECT_URI (default https://ciecet.net/oauth):
+          where Google returns every login, to go on from there to the
+          page that started it. It must be registered for the client in
+          the Google console, and served by a Session without an
+          application (etc/site.rb).
 
     * ~/.ssh/remote
         - ssh key for pi@192.168.10.8 (IR remote)

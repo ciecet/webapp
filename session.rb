@@ -3,6 +3,7 @@
 #require 'openid/store/filesystem'
 #require 'digest/sha1'
 require 'securerandom'
+require 'erb'
 require 'json'
 require 'fileutils'
 require 'signet/oauth_2/client'
@@ -29,17 +30,18 @@ class Session
         {}
     end
 
-    # devices (Devices) lets paired devices in by their token
-    def initialize app, users: nil, devices: nil, timeout: DEFAULT_TIMEOUT
+    # Without app, this is where Google returns every login, whichever page
+    # started it: at the redirect URI. It only passes the login on to that
+    # page, whose own Session completes it. devices (Devices) lets paired
+    # devices in by their token.
+    def initialize app = nil, users: nil, devices: nil, timeout: DEFAULT_TIMEOUT
         @app = app
         @users = users
         @devices = devices
         @timeout = timeout
     end
 
-    # Credentials come from the environment (see README, SECRETS). Every
-    # login comes back to the redirect URI, whichever path started it: only
-    # a place to come back to, from where session[:url] leads on.
+    # Credentials come from the environment (see README, SECRETS)
     def Session.createClient
         Signet::OAuth2::Client.new(
                 :client_id => ENV['GOOGLE_CLIENT_ID'],
@@ -47,7 +49,23 @@ class Session
                 :scope => 'openid email profile',
                 :authorization_uri => 'https://accounts.google.com/o/oauth2/auth',
                 :token_credential_uri =>  'https://www.googleapis.com/oauth2/v4/token',
-                :redirect_uri => ENV.fetch('GOOGLE_REDIRECT_URI', 'https://ciecet.net/media'))
+                :redirect_uri => ENV.fetch('GOOGLE_REDIRECT_URI', 'https://ciecet.net/oauth'))
+    end
+
+    # What Google gets with a login and returns unchanged: a token that only
+    # this browser's session knows, and the page to go back to
+    def login_state ctx
+        path = (ctx.vars['BASE_PATH'] + ctx.vars['APP_PATH']).
+                map { |name| ERB::Util.url_encode(name) }.join("/")
+        "token=#{SecureRandom.hex(16)}&url=/#{path}"
+    end
+
+    # The page a returned login goes back to. Anyone can make up a state, so
+    # it is always one of this host.
+    def login_page ctx
+        path = ctx.queries['state'].to_s[%r{\Atoken=\h+&url=(/[!-~]*)\z}, 1] or
+                raise WebApp::NotFound, "no login comes back with this"
+        "https://#{ctx.vars['HOST_ADDR']}#{path}"
     end
 
     # Starts a session, for each visit without a cookie of one, and returns
@@ -85,6 +103,12 @@ class Session
     end
 
     def call ctx
+        unless @app
+            ctx.reply 302,
+                    "Location: #{login_page(ctx)}?#{ctx.env['QUERY_STRING']}"
+            return
+        end
+
         burl = %(https://#{ctx.vars['HOST_ADDR']}/#{
             ctx.vars['BASE_PATH'].join("/").to_http})
         curl = %(https://#{ctx.vars['HOST_ADDR']}/#{
@@ -183,8 +207,7 @@ class Session
                 # state=security_token%3D138r5719ru3e1%26url%3Dhttps://oa2cb.example.com/myHome&
                 # code=4/P7q7W91a-oMsCeLvIaQm6bTrgtp7
 
-                session[:url] = curl
-                session[:oauth_state] = SecureRandom.hex(16)
+                session[:oauth_state] = login_state(ctx)
                 auth_uri = Session.createClient.authorization_uri(state: session[:oauth_state])
                 ctx.reply 302, %(Location: #{auth_uri})
                 return
@@ -235,9 +258,8 @@ decoded_id_token
             session[:stime] = Time.now.to_i
             session[:user] = email
             session[:state] = :authenticated
-            url = session.delete(:url)
             save
-            ctx.reply 302, %(Location: #{url})
+            ctx.reply 302, %(Location: #{login_page(ctx)})
             return
         else
             raise "Invalid session state."
