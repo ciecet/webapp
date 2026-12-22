@@ -15,6 +15,16 @@ class MediaBrowser
     # never served or listed (.cache is the old name of DATA)
     HIDDEN = [DATA, ".cache"]
 
+    SETTINGS_STYLE = <<~CSS
+        /* as high for any number of settings: nothing below may move when a
+           click adds one */
+        #settings { margin-top: 6px; padding: 1px; height: 7em;
+                overflow: auto; }
+        #settings:empty::before { content: "직접 정한 것이 없습니다"; }
+        #settings a { color: inherit; }
+        #settings .setting { pointer-events: none; }
+    CSS
+
     # admins may read all of src and give access to others (access.rb);
     # without them, everybody is one
     def initialize src=".", admins=nil
@@ -46,6 +56,21 @@ class MediaBrowser
         %(<label class="setting #{kind}" data-own="#{
             @access.own(account, hostpath)}" data-url="/#{urlpath
             }"><input type="checkbox"></label> )
+    end
+
+    # Every setting of an account, each with a link to the page that has its
+    # checkbox
+    def settingList account, bp
+        items = @access.settings(account).map { |path, on|
+            names = path.delete_prefix(File.expand_path(@source)).split("/") -
+                    [""]
+            page = File.directory?(path) ? names : names[0..-2]
+            %(<div><span class="setting own"><input type="checkbox" disabled#{
+                " checked" if on}></span> <a href="/#{
+                (bp+page).join("/").to_http}">#{
+                names.empty? ? "HOME" : names.join("/").to_html}</a></div>)
+        }
+        items.join
     end
 
     # Names account in its request: the invitee cookie is that of the access
@@ -83,7 +108,11 @@ class MediaBrowser
                 const m = setting === null ? "follow" : setting ? "on" : "off";
                 const res = await fetch(label.dataset.url +
                         "?o=ac&invitee=#{account}&m=" + m, {method: "POST"});
-                if (res.ok) return;
+                if (res.ok) {
+                    document.getElementById("settings").innerHTML =
+                            await res.text();
+                    return;
+                }
                 alert("저장하지 못했습니다: " + res.status);
                 location.reload();
             }
@@ -199,7 +228,8 @@ class MediaBrowser
             @access.set invitee, hostpath, on
             ctx.log "media: #{user} set the access of #{invitee} to " +
                     "#{ap.join("/").inspect}: #{ctx.queries['m']}"
-            ctx.reply 200
+            ctx.reply 200, "Content-Type: text/html; charset=utf-8"
+            ctx.io.write settingList(invitee, bp)
         when "browse"
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>"
@@ -213,13 +243,13 @@ class MediaBrowser
             out << %(#{ctx.vars['SESSION_HTML']}</div>)
 
             if invitee
-                out << "<style>#{SettingBox::STYLE}</style>"
+                out << "<style>#{SettingBox::STYLE}#{SETTINGS_STYLE}</style>"
                 out << "<div style='background-color:orange;padding:10px;'>"
                 out << %{Access control for <b>#{invitee.to_html}</b>.<br/>(change to: <input type='text' name='invitee' onchange='window.location.replace("?invitee="+value);'></input> }
                 (@access.accounts - [invitee]).each { |e|
                     out << %(<a href="?invitee=#{e.to_http}">#{e.to_html}</a> )
                 }
-                out << ")</div>"
+                out << %{)<div id="settings">#{settingList(invitee, bp)}</div></div>}
             end
 
             out2 = []

@@ -1,5 +1,7 @@
 POST /media/private/secret.txt?o=ac&m=on
 origin: https://ciecet.net
 status: 200
-body-size: 0
+content-type: text/html; charset=utf-8
+body-size: 382
 ---
+<div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media">hello&nbsp;world.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/private">private/secret.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub">sub/nested.txt</a></div>

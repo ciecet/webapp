@@ -87,6 +87,23 @@ class AccessTest < Minitest::Test
         assert_raises(ArgumentError) { open.readable?(USER, path("top.txt")) }
     end
 
+    def test_lists_where_an_account_has_settings
+        assert_empty @access.settings(USER)
+        @access.set USER, path("some/b.txt"), true
+        @access.set USER, path("open"), true
+        @access.set USER, path("open/in"), false
+        @access.set USER, path("top.txt"), true
+        @access.set USER, @root, false
+        @access.set "anyone", path("shut"), true
+        assert_equal [[@root, false], [path("open"), true],
+                [path("open/in"), false], [path("some/b.txt"), true],
+                [path("top.txt"), true]], @access.settings(USER)
+        @access.set USER, path("open/in"), nil
+        File.delete path("top.txt")
+        assert_equal [@root, path("open"), path("some/b.txt")],
+                @access.settings(USER).map(&:first)
+    end
+
     def test_paths_elsewhere_are_refused
         assert_raises(ArgumentError) { @access.readable?(USER, @dir) }
         assert_raises(ArgumentError) { @access.readable?(USER, "#{@root}2") }

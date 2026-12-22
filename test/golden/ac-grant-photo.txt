@@ -1,5 +1,7 @@
 POST /media/album/sub?o=ac&m=on
 origin: https://ciecet.net
 status: 200
-body-size: 0
+content-type: text/html; charset=utf-8
+body-size: 731
 ---
+<div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/album/sub">album/sub</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media">hello&nbsp;world.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media">song1.mp3</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub">sub</a></div><div><span class="setting own"><input type="checkbox" disabled></span> <a href="/media/sub/deeper">sub/deeper/deep.txt</a></div><div><span class="setting own"><input type="checkbox" disabled checked></span> <a href="/media/sub">sub/nested.txt</a></div>

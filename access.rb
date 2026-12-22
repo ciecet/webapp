@@ -56,6 +56,13 @@ class Access
         @settings.accounts
     end
 
+    # Where an account has a setting, and which: [path, on], by path
+    def settings account
+        @settings.all(account).map { |folder, name, on|
+            [File.absolute_path(File.join(folder, name), @root), on]
+        }.select { |path, _| File.exist?(path) }.sort
+    end
+
     # The setting of a file or folder for an account: true, false, or nil
     # for one that follows the folder above
     def own account, path

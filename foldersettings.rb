@@ -76,6 +76,13 @@ class FolderSettings
         }.keys.sort
     end
 
+    # Every setting of an account, as [folder, name, on]
+    def all account
+        index.fetch(account, []).flat_map { |folder|
+            read(account, folder).map { |name, on| [folder, name, on] }
+        }
+    end
+
     # on: as own answers it
     def set account, folder, name, on
         @lock.synchronize {
