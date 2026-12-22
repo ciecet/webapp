@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# Thumbnail: made once, where MediaBrowser and mkthumbs.rb keep theirs.
+# Thumbnail: made once for each state of an image, next to it.
 #
 #   tools/test ruby test/thumbnail_test.rb
 require 'minitest/autorun'
@@ -28,10 +28,25 @@ class ThumbnailTest < Minitest::Test
     end
 
     def test_one_that_is_there_is_used
+        File.write @image, "not read"
         FileUtils.mkdir_p File.dirname(@thumb)
-        File.write @thumb, "made by another"
+        File.write @thumb, "made before"
         assert_equal @thumb, Thumbnail.of(@image)
-        assert_equal "made by another", File.read(@thumb)
+        assert_equal "made before", File.read(@thumb)
+    end
+
+    def test_made_again_for_an_image_changed_since
+        color = -> {
+            IO.popen(["magick", @thumb, "-format", "%[pixel:p{0,0}]", "info:"],
+                    &:read)
+        }
+        system "magick", "-size", "4x4", "xc:red", @image, exception: true
+        Thumbnail.of @image
+        red = color.()
+        system "magick", "-size", "4x4", "xc:blue", @image, exception: true
+        File.utime(*[File.mtime(@thumb) + 1] * 2, @image)
+        Thumbnail.of @image
+        refute_equal red, color.()
     end
 
     def test_an_image_that_cannot_be_read_leaves_no_file

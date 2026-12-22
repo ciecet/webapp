@@ -1,6 +1,5 @@
 require "rexml/document"
 require 'rexml/xpath'
-require 'fileutils'
 require 'stringio'
 require_relative 'util'
 require_relative 'webapp'
@@ -8,6 +7,7 @@ require_relative 'textpager'
 require_relative 'signedlink'
 require_relative 'settingbox'
 require_relative 'access'
+require_relative 'thumbnail'
 
 class MediaBrowser
     # per-directory app data: access/ (see access.rb), thumb/, lock
@@ -444,30 +444,7 @@ class MediaBrowser
             ctx.io.puts out.string
         when "thumbnail"
             raise WebApp::NotFound, "Invalid thumbnail path" unless File.file?(hostpath)
-            cachedir = File.dirname(hostpath)+"/#{DATA}"
-            thumbdir = cachedir+"/thumb"
-            thumbfile = thumbdir+"/#{ap.last}"
-
-            unless File.file?(thumbfile)
-                FileUtils.mkdir_p(thumbdir)
-                # one convert at a time per directory
-                open(cachedir+"/lock", "w") { |f|
-                    f.flock(File::LOCK_EX)
-                    # another request may have made it while we waited
-                    unless File.file?(thumbfile)
-                        # write aside and rename, so nobody serves a half-written
-                        # file (keeps the extension: convert picks the format by it)
-                        tmp = "#{thumbdir}/.tmp-#{ap.last}"
-                        if system("convert", "-resize", "128x128", hostpath, tmp)
-                            File.rename(tmp, thumbfile)
-                        else
-                            File.unlink(tmp) rescue nil
-                        end
-                    end
-                }
-            end
-
-            WebApp::File.new(thumbfile, "image/jpeg").call ctx
+            WebApp::File.new(Thumbnail.of(hostpath), "image/jpeg").call ctx
         when "browsepodcast"
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><title>"

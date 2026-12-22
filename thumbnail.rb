@@ -1,29 +1,38 @@
 require 'fileutils'
 
 # Small versions of images, at most 128x128, each kept next to its image as
-# <folder>/.webapp/thumb/<name> and made when first asked for. That place,
-# the size and the lock are an agreement on the file system: mediabrowser.rb
-# and mkthumbs.rb keep to it too, so each finds what the others made.
+# <folder>/.webapp/thumb/<name>, made when first asked for, and again when
+# the image has changed since.
 module Thumbnail
     DATA = ".webapp"
 
     module_function
 
+    # Where the image's thumbnail is, made or not
+    def place path
+        File.join(File.dirname(path), DATA, "thumb", File.basename(path))
+    end
+
     # Path of the image's thumbnail. There is no such file if the image
     # can't be read.
     def of path
-        data = File.join(File.dirname(path), DATA)
-        thumb = File.join(data, "thumb", File.basename(path))
-        return thumb if File.file?(thumb)
+        thumb = place(path)
+        return thumb if fresh?(path)
 
         FileUtils.mkdir_p File.dirname(thumb)
         # one at a time per folder
-        File.open(File.join(data, "lock"), "w") { |f|
+        File.open(File.join(File.dirname(thumb, 2), "lock"), "w") { |f|
             f.flock File::LOCK_EX
             # another request may have made it while this one waited
-            make path, thumb unless File.file?(thumb)
+            make path, thumb unless fresh?(path)
         }
         thumb
+    end
+
+    # Whether the image has a thumbnail made since it last changed
+    def fresh? path
+        thumb = place(path)
+        File.file?(thumb) && File.mtime(thumb) >= File.mtime(path)
     end
 
     # Written aside and renamed, so that nobody is sent a half-written file.
