@@ -33,6 +33,8 @@ require 'handlers'
 # the application
 site = File.join(etc, "site.rb")
 map = TOPLEVEL_BINDING.eval(File.read(site), site)
+# The paths there are below BASE_PATH (etc/service.env)
+map = WebApp::AppMap.new(ENV['BASE_PATH'].to_s => map)
 app = WebApp::RackApp.new(map)
 app = Rack::ConditionalGet.new(app)     # 304 when a file hasn't changed
 # Let nginx send whole files (X-Accel-Redirect). Needs the nginx config in

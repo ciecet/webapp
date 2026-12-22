@@ -139,6 +139,22 @@ class SessionTest < Minitest::Test
         assert_equal :anonymous, sessions[sid][:state]
     end
 
+    # Two instances on one host name, at / and /dev
+    def test_an_instance_below_a_path_has_its_own_cookie
+        app = WebApp::RackApp.new(Session.new(->(ctx) { ctx.reply 200 }))
+        cookie = -> { Rack::MockRequest.new(app).get("/")["set-cookie"] }
+        assert_includes cookie.(), "; Path=/;"
+        ENV['BASE_PATH'] = "/dev"
+        assert_includes cookie.(), "; Path=/dev;"
+        sid = cookie.()[/sid=(\h+)/, 1]
+        res = Rack::MockRequest.new(app).
+                get("/", "HTTP_COOKIE" => "sid=#{sid}; sid=other")
+        assert_equal 200, res.status
+        assert_nil res["set-cookie"]
+    ensure
+        ENV.delete 'BASE_PATH'
+    end
+
     def test_without_a_list_any_account_gets_in
         assert_equal [200, "b@example.com"], as("b@example.com", users: nil)
     end

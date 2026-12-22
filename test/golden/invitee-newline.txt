@@ -1,7 +1,7 @@
 GET /media/sub?invitee=a@b.c%0ax
 status: 200
 content-type: text/html
-set-cookie: invitee=; Path=/; HttpOnly
+set-cookie: invitee=; Path=/media; HttpOnly
 cache-control: no-cache
 body-size: 905
 ---

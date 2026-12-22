@@ -1,7 +1,7 @@
 GET /media/sub/deeper?invitee=guest@example.com
 status: 200
 content-type: text/html
-set-cookie: invitee=guest@example.com; Path=/; HttpOnly
+set-cookie: invitee=guest@example.com; Path=/media; HttpOnly
 cache-control: no-cache
 body-size: 5384
 ---

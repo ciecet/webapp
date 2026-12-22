@@ -390,7 +390,8 @@ class MediaBrowser
                 "Cache-Control: no-cache",
                 "Pragma: no-cache",
                 "Connection: close",
-                "Set-Cookie: invitee=#{invitee}; Path=/; HttpOnly",
+                "Set-Cookie: invitee=#{invitee}; " +
+                        "Path=/#{bp.join("/").to_http}; HttpOnly",
                 "Content-Type: text/html"
             ctx.io.puts out.string
         when "thumbnail"

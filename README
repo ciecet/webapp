@@ -32,12 +32,29 @@ ETC
                 value is the application. (Un)comment lines to connect
                 a feature.
     service.env NAME (of the container and the systemd unit, unique on
-                the host), PORT, and SYSTEMD: yes once bin/setup has
-                handed the instance to that unit.
+                the host), PORT, BASE_PATH (see SEVERAL INSTANCES), and
+                SYSTEMD: yes once bin/setup has handed the instance to
+                that unit.
     mounts      the host directories site.rb uses, one per line, mounted
                 at the same path and writable (MediaBrowser, Access and
                 Album keep .webapp/ data in them; see COMPONENTS.md).
     secrets/google.env  see SECRETS.
+
+SEVERAL INSTANCES
+
+    Instances can share one host name, each below a path of its own.
+    For one named dev, set BASE_PATH=/dev in its etc/service.env, and
+    have nginx pass on what is below /dev, with the path as it is (no
+    path after the port):
+
+        location /dev/ { proxy_pass http://127.0.0.1:PORT;
+                         proxy_set_header Host $host;
+                         proxy_set_header X-Forwarded-Proto $scheme; }
+
+    etc/site.rb stays the same: its paths are below BASE_PATH. A login
+    is for one instance only. Google returns those of all instances to
+    the one that has /oauth of the host name, which passes them on, so
+    the others need no /oauth line and the Google console no change.
 
 BUILD AND DEPLOY
 
@@ -75,8 +92,8 @@ TESTS
     thumbnail_test (made once, where MediaBrowser looks),
     imageconverter_test (sizes, formats, cache), devices_test (pairing,
     and the token checks Session makes with it), session_test (which
-    accounts get in, and a login's way), webapp_test (which app AppMap
-    gives a path to). One alone:
+    accounts get in, a login's way, and the cookie), webapp_test (which
+    app AppMap gives a path to). One alone:
 
         tools/test ruby test/album_test.rb
 

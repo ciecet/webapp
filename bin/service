@@ -41,6 +41,8 @@ check ()
 {
     [ -n "$NAME" ] || fail "NAME is not set in etc/service.env"
     [ -n "$PORT" ] || fail "PORT is not set in etc/service.env"
+    [[ $BASE_PATH =~ ^(/[A-Za-z0-9._-]+)*$ ]] ||
+            fail "BASE_PATH in etc/service.env is not like /dev"
     [ -f "$ETC/site.rb" ] || fail "etc/site.rb is missing"
 
     local secrets=$ETC/secrets/google.env k
@@ -82,6 +84,7 @@ prepare ()
     RUN=(--name "$NAME" --replace --rm --tz=local --read-only
             --network pasta:--host-lo-to-ns-lo
             --publish "127.0.0.1:$PORT:9000"
+            --env "BASE_PATH=$BASE_PATH"
             --volume "$APP:/service/app:ro"
             --volume "$ETC:/service/etc:ro"
             --volume "$VAR:/service/var")
@@ -169,6 +172,7 @@ config ()
     echo "VERSION=$(cat "$APP/VERSION")"
     echo "NAME=$NAME"
     echo "PORT=$PORT"
+    echo "BASE_PATH=$BASE_PATH"
     if [ -n "$UNIT" ]; then
         echo "SYSTEMD=yes (unit $UNIT)"
     else
@@ -191,6 +195,7 @@ shift
 [ -f "$ETC/service.env" ] || fail "etc/service.env is missing"
 NAME=$(setting NAME)
 PORT=$(setting PORT)
+BASE_PATH=$(setting BASE_PATH)
 case $(setting SYSTEMD) in
 yes) UNIT=$NAME.service ;;
 no|"") UNIT= ;;

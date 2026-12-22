@@ -68,6 +68,15 @@ class Session
         "https://#{ctx.vars['HOST_ADDR']}#{path}"
     end
 
+    # The cookie is for the paths of this instance only, as others on the
+    # same host name have their own logins (BASE_PATH, see README). Of two
+    # with the same name, a browser sends the one of the longer path first,
+    # and the first is the one read.
+    def cookie_path
+        base = ENV['BASE_PATH'].to_s
+        base.empty? ? "/" : base
+    end
+
     # Starts a session, for each visit without a cookie of one, and returns
     # its id. Bots start many, so this is where old ones are dropped.
     def start state
@@ -148,7 +157,7 @@ class Session
             sid = start(ctx.queries["o"] == "login" ? :trylogin : :anonymous)
             secure = Rack::Request.new(ctx.env).ssl? ? "; Secure" : ""
             ctx.reply 302,
-                "Set-Cookie: sid=#{sid}; Path=/; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}",
+                "Set-Cookie: sid=#{sid}; Path=#{cookie_path}; Max-Age=#{@timeout}; HttpOnly; SameSite=Lax#{secure}",
                 %(Location: #{curl})
             return
         end
