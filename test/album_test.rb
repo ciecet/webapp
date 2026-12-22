@@ -202,7 +202,7 @@ class AlbumTest < Minitest::Test
     def test_config_tells_what_is_on
         folder = turn({"sub" => false, "b.png" => false})
         assert_equal({
-            "path" => [], "on" => true, "own" => true, "above" => nil,
+            "path" => [], "on" => true, "own" => false, "above" => true,
             "chosen" => 1, "total" => 3,
             "folders" => [{"name" => "sub", "on" => false, "own" => true,
                     "chosen" => 0, "total" => 1, "cover" => "sub/c.jpeg"}],
@@ -214,6 +214,15 @@ class AlbumTest < Minitest::Test
                 sub.values_at("path", "on", "own", "above", "chosen")
         sub = turn({"." => nil}, "/sub")
         assert_equal [true, false], sub.values_at("on", "own")
+    end
+
+    def test_config_shows_the_whole_album_until_told_otherwise
+        whole = ->(on) {
+            turn({"." => on}).values_at("on", "own", "above", "chosen")
+        }
+        assert_equal [false, true, true, 0], whole.(false)
+        assert_equal [true, false, true, 3], whole.(nil)
+        assert_equal [true, true, true, 3], whole.(true)
     end
 
     def test_config_page_holds_the_folder_safely

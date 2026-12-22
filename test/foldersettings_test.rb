@@ -64,10 +64,12 @@ class FolderSettingsTest < Minitest::Test
         trip = FolderSettings.new(File.join(@root, "trip"), "test",
                 default: true)
         refute trip.folder_on?(USER, ".")
+        refute trip.above(USER, ".")
         assert_empty trip.select(USER, "day", %w(day/three.jpg))
         assert trip.folder_on?("b@example.com", ".")
         assert_nil trip.own(USER, ".")
         trip.set USER, ".", ".", true
+        refute trip.above(USER, ".")
         assert trip.file_on?(USER, "day/three.jpg")
         refute @settings.folder_on?(USER, ".")
     end

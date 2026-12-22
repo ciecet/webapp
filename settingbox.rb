@@ -1,9 +1,10 @@
 # The checkbox of a page for what a file or folder is set to
 # (foldersettings.rb), inside a label. The check tells on or off, and the
-# border whether that is a setting of its own, orange, or only follows the
-# folder above, gray. A click turns it on or off, which leaves no setting
-# when that is as the folder above; with Shift, a click keeps on or off as it
-# is and makes that a setting of its own, or drops the setting.
+# border whether that is a setting of its own, orange, or only what it
+# follows, gray: the folder above, or at the top what goes for anything not
+# set. A click turns it on or off, which leaves no setting when that is what
+# it follows anyway; with Shift, a click keeps on or off as it is and makes
+# that a setting of its own, or drops the setting.
 module SettingBox
     STYLE = <<~CSS
         .setting { cursor: pointer; user-select: none; }
@@ -19,16 +20,16 @@ module SettingBox
         .setting.own input { border-color: orange; background: #fff; }
     CSS
 
-    # above: a function that tells whether the folder above is on, or null
-    # for the root, which has none. change: called with the new setting:
-    # true, false, or null for none.
+    # above: a function that tells whether the box is on without a setting of
+    # its own. change: called with the new setting: true, false, or null for
+    # none.
     SCRIPT = <<~JS
         function showSetting (box, on, own)
         {
             const label = box.closest("label");
             box.checked = on;
             label.classList.toggle("own", own);
-            label.title = own ? "직접 설정함" : "위 폴더를 따름";
+            label.title = own ? "직접 설정함" : "직접 설정하지 않음";
         }
 
         function onSetting (box, above, change)
@@ -38,10 +39,6 @@ module SettingBox
             {
                 const on = !box.checked;    // before this click
                 const own = label.classList.contains("own");
-                if (e.shiftKey && above() === null) {
-                    box.checked = on;
-                    return;
-                }
                 let setting = !on;
                 if (e.shiftKey) {
                     setting = own ? null : on;

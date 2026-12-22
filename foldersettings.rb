@@ -34,7 +34,11 @@ class FolderSettings
 
     def folder_on? account, folder
         own = own(account, folder)
-        return own unless own.nil?
+        own.nil? ? above(account, folder) : own
+    end
+
+    # What a folder without a setting of its own is as
+    def above account, folder
         folder == "." ? root_follows(account) :
                 folder_on?(account, File.dirname(folder))
     end

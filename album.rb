@@ -289,8 +289,8 @@ class Album
     # What the config page shows of a folder. chosen and total count the
     # photos in it and below; on tells what the folder itself is set to,
     # which goes for all in it without a setting of their own; own tells
-    # that on is such a setting, not that of the folder above. above tells
-    # the latter: null for the root, whose on is always its own.
+    # that on is such a setting, and above what it is without one: as the
+    # folder above, and for the root as anything not set, on.
     def listing user, folder
         photos = below(folder, readable_list(user).values.flatten)
         if photos.empty? && folder != "."
@@ -304,9 +304,8 @@ class Album
         {
             path: folder == "." ? [] : folder.split("/"),
             on: @scope.folder_on?(user, folder),
-            own: folder == "." || !@scope.own(user, folder).nil?,
-            above: (@scope.folder_on?(user, File.dirname(folder)) unless
-                    folder == "."),
+            own: !@scope.own(user, folder).nil?,
+            above: @scope.above(user, folder),
             chosen: chosen.size,
             total: photos.size,
             folders: photos_in.map { |name, inside|
