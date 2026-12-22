@@ -129,6 +129,22 @@ class MediaBrowser
         </script>}
     end
 
+    # The RSS document at url
+    def feed url
+        # curl without a shell, so the URL can't run commands; -f: an HTTP
+        # error is a failure; -L: go on to where the feed has moved
+        body = IO.popen(["curl", "-sfL", "--max-time", "30", url], "rb", &:read)
+        raise WebApp::BadGateway, "No answer from #{url}" unless $?.success?
+
+        xml = REXML::Document.new(body)
+        unless %w(rss RDF).include?(xml.root&.name)
+            raise WebApp::BadGateway, "No feed at #{url}"
+        end
+        xml
+    rescue REXML::ParseException
+        raise WebApp::BadGateway, "No feed at #{url}"
+    end
+
     # href that opens path (decoded, no leading "/") without login, for
     # players outside the browser (see signedlink.rb)
     def signed_href path, op=nil
@@ -469,11 +485,7 @@ class MediaBrowser
             out << audioPlayer
 
             url = File.read(hostpath).chomp
-            # curl without a shell, so the URL can't run commands
-            feed = IO.popen(["curl", "-s", "--max-time", "30", url], "rb", &:read)
-            raise WebApp::BadGateway, "No feed from #{url}" if feed.empty?
-            xml = REXML::Document.new(feed)
-            REXML::XPath.each(xml.root, "//item") { |e|
+            REXML::XPath.each(feed(url).root, "//item") { |e|
                 l = []
                 REXML::XPath.each(e, 'title/text()|enclosure/@url') { |i|
                     l << i.value

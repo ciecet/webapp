@@ -36,6 +36,10 @@ module Fixtures
         w.("private/secret.txt", "secret\n")
         w.("private/no extension", "%PDF-1.4\n")
         w.("private/down.pod", "file://#{File.join(dir, "no such feed.xml")}\n")
+        w.("private/text.pod", "file://#{File.join(media, "big.txt")}\n")
+        w.("private/page.pod", "file://#{File.join(dir, "page.html")}\n")
+        File.write(File.join(dir, "page.html"),
+                "<html><body>Out of order</body></html>")
         FileUtils.mkdir_p File.join(media, ".hidden_dir")
 
         sh "magick", "-size", "40x30", "xc:red", File.join(media, "photo.jpg")

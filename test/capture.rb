@@ -67,6 +67,8 @@ module Capture
         ["url-redirect",      "GET", "/media/link.url", cookie: ADMIN],
         ["podcast",           "GET", "/media/feed.pod", cookie: ADMIN],
         ["podcast-down",      "GET", "/media/private/down.pod", cookie: ADMIN],
+        ["podcast-text",      "GET", "/media/private/text.pod", cookie: ADMIN],
+        ["podcast-page",      "GET", "/media/private/page.pod", cookie: ADMIN],
         ["playlist",          "GET", "/media/?o=playlist", cookie: ADMIN],
         ["playlist-anon",     "GET", "/media/?o=playlist"],
 
