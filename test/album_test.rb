@@ -8,6 +8,7 @@ require 'fileutils'
 require 'json'
 require 'rack'
 require_relative '../album'
+require_relative '../access'
 
 class AlbumTest < Minitest::Test
     Clock = Struct.new(:now)
@@ -19,7 +20,7 @@ class AlbumTest < Minitest::Test
         %w(a.jpg b.png sub/c.jpeg notes.txt
                 .webapp/thumb/a.jpg sub/.hidden.jpg).each { |rel| put rel }
         @clock = Clock.new(Time.at(1_000_000))
-        @album = Album.new(@dir, clock: @clock, random: Random.new(1))
+        @album = Album.new(@dir, nil, clock: @clock, random: Random.new(1))
     end
 
     def teardown
@@ -245,6 +246,73 @@ class AlbumTest < Minitest::Test
         assert_equal 400, patch('[]').status
         assert_equal 400, patch('{').status
         assert_empty Dir.glob("**/.webapp/album/*", base: @dir)
+    end
+
+    # a@example.com is given sub, b@example.com is an admin
+    def share
+        admins = ["b@example.com"]
+        @access = Access.new(@dir, admins:)
+        @access.set "a@example.com", File.join(@dir, "sub"), true
+        @album = Album.new(@dir, admins, clock: @clock)
+    end
+
+    def texts **opts
+        9.times.map {
+            text = info(**opts)["text"]
+            @clock.now += INTERVAL
+            text
+        }.uniq.sort
+    end
+
+    def test_shows_only_what_the_account_may_read
+        share
+        assert_equal %w(sub/c.jpeg), texts
+        assert_equal %w(a.jpg b.png sub/c.jpeg), texts(user: "b@example.com")
+        assert_equal 404, get("/current", user: "c@example.com").status
+    end
+
+    def test_a_photo_no_longer_readable_is_gone_at_once
+        share
+        assert_equal "sub/c.jpeg", info["text"]
+        @access.set "a@example.com", File.join(@dir, "sub"), nil
+        assert_equal 404, get("/1/photo").status
+        assert_equal 404, get("/current").status
+    end
+
+    def test_config_knows_only_what_the_account_may_read
+        share
+        folder = turn({})
+        assert_equal [1, 1, ["sub"], []], [*folder.values_at("chosen",
+                "total"), folder["folders"].map { |f| f["name"] },
+                folder["photos"]]
+        assert_equal 404, get("/config/a.jpg").status
+        assert_equal 404, patch('{"a.jpg": false}').status
+        turn({"." => false})
+        assert_equal 404, get("/current").status
+    end
+
+    def test_an_account_that_may_read_no_photo_is_told_so
+        share
+        res = get("/", user: "c@example.com")
+        assert_equal 200, res.status
+        assert_includes res.body.dup.force_encoding("UTF-8"),
+                "볼 수 있는 사진이 없습니다"
+        refute_includes res.body, "<script>"
+        %w(/config /devices).each { |path|
+            assert_equal 403, get(path, user: "c@example.com").status
+        }
+        assert_includes get("/").body, "<script>"
+        assert_includes get("/", user: "c@example.com",
+                device: {id: "d", name: "frame"}).body, "<script>"
+    end
+
+    # It has them only turned off, so it needs the config page
+    def test_an_account_with_all_photos_off_keeps_its_pages
+        share
+        turn({"." => false})
+        assert_equal 404, get("/current").status
+        assert_includes get("/").body, "<script>"
+        assert_equal 200, get("/config").status
     end
 
     def test_page_asks_relative_to_the_album

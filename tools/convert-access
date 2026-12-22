@@ -1,0 +1,114 @@
+#!/usr/bin/env ruby
+# Turns the access marks MediaBrowser kept up to v2026.12.21.3 into settings
+# (access.rb), once for a media tree, while no instance that uses it runs:
+#
+#   tools/convert-access MEDIA              tells what it would do
+#   tools/convert-access MEDIA BACKUP.tgz   keeps the marks there, then does
+#
+# A mark was an empty file, <folder>/.webapp/access/<account>/<name>, and
+# opened just that name to the account. A folder is now turned on when all
+# files in it had a mark, so what is added there later can be read too; of
+# any other folder only the files with a mark are. The files an account can
+# read stay exactly the same, or nothing is changed. To go back, delete the
+# files in every .webapp/access and unpack the backup in MEDIA.
+require 'fileutils'
+require 'open3'
+require_relative '../access'
+
+(root, backup) = ARGV
+unless root && ARGV.size <= 2
+    abort "usage: #{$0} MEDIA [BACKUP.tgz]"
+end
+root = File.realpath(root)
+backup &&= File.expand_path(backup)
+abort "#{backup} exists" if backup && File.exist?(backup)
+
+MARKS = ".webapp/access"
+HIDDEN = %w(.webapp .cache)
+
+# Parents come before what is in them
+folders = [".", *Dir.glob("**/*/", File::FNM_DOTMATCH, base: root).
+        map { |f| f.chomp("/") }.
+        reject { |f| (f.split("/") & HIDDEN).any? || f.end_with?("/.") }].
+        uniq.sort_by { |f| f == "." ? [] : f.split("/") }
+files = folders.to_h { |folder|
+    dir = File.join(root, folder)
+    [folder, Dir.children(dir).reject { |name|
+        File.directory?(File.join(dir, name))
+    }]
+}
+
+marks = Hash.new { |h, account| h[account] = {} }   # => {folder => [name]}
+marked = folders.select { |folder|
+    Dir.exist?(File.join(root, folder, MARKS))
+}
+marked.each { |folder|
+    dir = File.join(root, folder, MARKS)
+    Dir.children(dir).each { |account|
+        of = File.join(dir, account)
+        unless File.directory?(of) && Dir.children(of).all? { |name|
+                    File.file?(File.join(of, name)) &&
+                            File.empty?(File.join(of, name)) }
+            abort "#{of} is not a folder of marks"
+        end
+        marks[account][folder] = Dir.children(of)
+    }
+}
+abort "no marks in #{root}" if marks.empty?
+
+# account => {folder => {name => on}}
+settings = marks.to_h { |account, names|
+    on = {}
+    [account, folders.to_h { |folder|
+        (above_folder, itself) = File.split(folder)
+        above = folder != "." && on[above_folder]
+        readable = files[folder] & names.fetch(folder, [])
+        on[folder] = if files[folder].empty?
+            above && names.fetch(above_folder, []).include?(itself)
+        else
+            readable == files[folder]
+        end
+        own = on[folder] == above ? {} : {"." => on[folder]}
+        readable.each { |name| own[name] = true } unless on[folder]
+        [folder, own]
+    }.reject { |_, own| own.empty? }]
+}
+
+before = marks.to_h { |account, names|
+    [account, folders.to_h { |folder|
+        [folder, files[folder] & names.fetch(folder, [])]
+    }]
+}
+settings.each { |account, folders|
+    puts "#{account}: #{before[account].values.sum(&:size)} files, " +
+            "#{marks[account].values.sum(&:size)} marks become " +
+            "#{folders.values.sum(&:size)} settings"
+    folders.each { |folder, own| puts "    #{folder}: #{own}" }
+}
+unless backup
+    puts "nothing changed"
+    exit
+end
+
+(out, status) = Open3.capture2e("tar", "czf", backup, "-C", root,
+        *marked.map { |folder| File.join(folder, MARKS) })
+abort "no backup, nothing changed: #{out}" unless status.success?
+
+marked.each { |folder| FileUtils.rm_r File.join(root, folder, MARKS) }
+writer = FolderSettings.new(root, "access", default: false)
+settings.each { |account, folders|
+    folders.each { |folder, own|
+        own.each { |name, on| writer.set account, folder, name, on }
+    }
+}
+
+access = Access.new(root, admins: [])
+wrong = marks.keys.reject { |account|
+    folders.all? { |folder|
+        writer.select(account, folder, files[folder]) == before[account][folder]
+    }
+}
+abort "access differs for #{wrong.join(", ")}; go back to #{backup}" if
+        wrong.any?
+puts "done: the same files as before for each of " +
+        "#{access.accounts.join(", ")}; the marks are in #{backup}"

@@ -35,8 +35,8 @@ ETC
                 the host), PORT, and SYSTEMD: yes once bin/setup has
                 handed the instance to that unit.
     mounts      the host directories site.rb uses, one per line, mounted
-                at the same path and writable (MediaBrowser and Album
-                keep .webapp/ data in them; see COMPONENTS.md).
+                at the same path and writable (MediaBrowser, Access and
+                Album keep .webapp/ data in them; see COMPONENTS.md).
     secrets/google.env  see SECRETS.
 
 BUILD AND DEPLOY
@@ -68,13 +68,15 @@ TESTS
 
         tools/test ruby test/golden.rb --update puma
 
-    The unit tests: album_test (the numbered sequence over time, on a
-    clock the test moves, and the config requests), foldersettings_test
-    (what is on, and the settings files), thumbnail_test (made once,
-    where MediaBrowser looks), imageconverter_test (sizes, formats, cache),
-    devices_test (pairing, and the token checks Session makes with it),
-    session_test (which accounts get in), webapp_test (which app AppMap
-    gives a path to). One alone:
+    The unit tests: access_test (who may read what, and the conversion
+    of the marks used before), album_test (the numbered sequence over
+    time, on a clock the test moves, and the config requests),
+    foldersettings_test (what is on, and the settings files),
+    thumbnail_test (made once, where MediaBrowser looks),
+    imageconverter_test (sizes, formats, cache), devices_test (pairing,
+    and the token checks Session makes with it), session_test (which
+    accounts get in), webapp_test (which app AppMap gives a path to).
+    One alone:
 
         tools/test ruby test/album_test.rb
 

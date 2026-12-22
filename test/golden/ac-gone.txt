@@ -1,0 +1,7 @@
+POST /media/private/none?o=ac&m=on
+origin: https://ciecet.net
+status: 404
+content-type: text/html
+body-size: 76
+---
+<html><title>404 Not Found</title><body><h1>404 Not Found</h1></body></html>

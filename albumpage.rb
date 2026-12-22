@@ -523,6 +523,18 @@ module AlbumPage
 
     # For a browser neither logged in nor paired: the way to either
     def entrance base, login
+        message "앨범을 보려면 로그인하세요 #{login}",
+                "이 브라우저를 액자로 쓰려면 " +
+                        %(<a href="#{base}/pair">페어링</a>하세요)
+    end
+
+    # For an account that may read no photo; login has the way out
+    def no_photos user, login
+        message "볼 수 있는 사진이 없습니다",
+                "#{Rack::Utils.escape_html(user)} #{login}"
+    end
+
+    def message *lines
         <<~HTML
         <!DOCTYPE html>
         <html lang="ko"><head>
@@ -536,8 +548,7 @@ module AlbumPage
         a { color: #8cf; }
         </style>
         </head><body><div>
-        <p>앨범을 보려면 로그인하세요 #{login}</p>
-        <p>이 브라우저를 액자로 쓰려면 <a href="#{base}/pair">페어링</a>하세요</p>
+        #{lines.map { |line| "<p>#{line}</p>" }.join("\n")}
         </div></body></html>
         HTML
     end

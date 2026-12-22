@@ -1,4 +1,4 @@
-GET /media/private?o=acdir&m=r
+GET /album/devices
 status: 403
 content-type: text/html
 body-size: 76

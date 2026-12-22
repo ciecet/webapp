@@ -90,7 +90,8 @@ Set by wrappers. Read them; write only the keys your own component owns.
 | `SignedLink.query(path, op = nil)` | `"o=..&exp=..&sig=.."`: a link that opens `path` (decoded, no leading `/`) without login for 24h |
 | `WebApp.state_dir` | private directory for state that must survive restarts |
 | `ImageConverter.new.convert(path, width:, height:, format:)` | `[data, type]`: the image turned upright, shrunk to fit (a missing side is free), in a format (`jpeg`, `png`, ...; missing: its own). The last 10 results stay in memory |
-| `FolderSettings.new(root, name, default:)` | what is on or off in a tree of folders, per account; the nearest setting counts. Kept in `.webapp/<name>/`, see below |
+| `Access.new(root, admins:)` | who may read what in the part of a media tree at `root`: `readable?(user, path)`, `visible?` (also folders on the way to something readable), `select(user, folder, files)`. Admins may read all. `MediaBrowser` and `Album` each make one, for the folder they serve |
+| `FolderSettings.new(root, name, default:)` | what is on or off in a tree of folders, per account; the nearest setting counts, looking up from a file to the top of the file system, also above `root`. Kept in `.webapp/<name>/`, see below |
 | `SettingBox::STYLE`, `SettingBox::SCRIPT` | the checkbox pages show such a setting with |
 | `Thumbnail.of(path)` | path of the image's thumbnail, at most 128x128, made if it has none yet |
 | `WebApp::Dir.new(dir)`, `WebApp::CGI.new(cmd)`, `WebApp::Dump.new` | components: directory listing, CGI program, request dump |
@@ -103,7 +104,7 @@ calling each other. None of them lists or serves it as media.
 
 | in `.webapp/` | kept by | |
 |---|---|---|
-| `access/<account>/<name>` | `MediaBrowser` | an empty file: the account may read `<name>` in this folder |
+| `access/<account>` | `Access` (`FolderSettings`) | JSON, e.g. `{".": true, "a.jpg": false}`: whether the account may read this folder (`.`) and files in it; what is not named is as the folder it is in, and nothing is readable until turned on. The account `anyone` stands for everybody |
 | `thumb/<name>` | `Thumbnail`, `MediaBrowser`, `mkthumbs.rb` | thumbnail of the image `<name>`, at most 128x128 |
 | `lock` | `Thumbnail`, `MediaBrowser` | locked while a thumbnail is made |
 | `album/<account>` | `Album` (`FolderSettings`) | JSON, e.g. `{".": true, "a.jpg": false}`: whether the account's album shows this folder (`.`) and photos in it; what is not named is as the folder it is in |

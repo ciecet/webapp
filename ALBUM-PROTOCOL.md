@@ -14,7 +14,8 @@ last section is reference only: one way a device could behave, not a rule.
   account's change interval has passed, it picks a new photo and appends it.
   The newest photo is the *current* one.
 - Every device of an account gets the same sequence. It has only photos the
-  user has turned on for the account, at /album/config in a browser.
+  account may read, and of those the ones the user has turned on for it, at
+  /album/config in a browser.
 - Numbers start at 1 and grow by one with each new photo. When the server
   restarts, the sequence starts over from 1.
 - The server answers only for the most recent numbers (today the last 10).
@@ -23,8 +24,8 @@ last section is reference only: one way a device could behave, not a rule.
   current photo off, a new one follows at once. A photo that cannot be sent
   keeps its number, and a failed photo request changes nothing in the
   sequence.
-- When the user turns a kept photo off, the server no longer answers for its
-  number, nor for those before it.
+- When the user turns a kept photo off, or the account may no longer read it,
+  the server no longer answers for its number, nor for those before it.
 - Each photo comes with a text to show with it.
 - Looking back through the kept numbers changes nothing on the server or on
   other devices.

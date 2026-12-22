@@ -1,0 +1,105 @@
+GET /media/sub/deeper?invitee=guest@example.com
+status: 200
+content-type: text/html
+set-cookie: invitee=guest@example.com; Path=/; HttpOnly
+cache-control: no-cache
+body-size: 5384
+---
+<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>sub&nbsp;/&nbsp;deeper</title></head><body style='font-size:150%;'><div style='position:absolute;top:20px;right:20px;float:right;text-align:right;background-color:rgba(255,255,255,0.7);'>[<a href="?invitee=">-</a>][admin@example.com]</div><style>.setting { cursor: pointer; user-select: none; }
+.setting input { appearance: none; position: relative;
+        box-sizing: border-box; width: 22px; height: 22px; margin: 0;
+        vertical-align: middle; border: 2px solid #bbb;
+        border-radius: 4px; background: rgba(0, 0, 0, 0.6);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); cursor: pointer; }
+.setting input:checked::before { content: ""; position: absolute;
+        left: 5px; top: 0; width: 5px; height: 11px;
+        border: solid #ddd; border-width: 0 3px 3px 0;
+        transform: rotate(45deg); }
+.setting.own input { border-color: #fff; background: #fff; }
+.setting.own input:checked { background: #07f; }
+.setting.own input:checked::before { border-color: #fff; }
+</style><div style='background-color:orange;padding:10px;'>Access control for <b>guest@example.com</b>.<br/>(change to: <input type='text' name='invitee' onchange='window.location.replace("?invitee="+value);'></input> <a href="?invitee=anyone">anyone</a> )</div><h2><a href="/media">HOME</a> / <label class="setting crumb" data-own="true" data-url="/media/sub"><input type="checkbox"></label> <a href="/media/sub">sub</a> / <label class="setting crumb" data-own="" data-url="/media/sub/deeper"><input type="checkbox"></label> <a href="/media/sub/deeper">deeper</a></h2><div style="clear:both;"></div><table style="font-size:100%;"><tr><td align="right" style="padding-right:10px;">8.1K</td><td><label class="setting entry" data-own="" data-url="/media/sub/deeper/cp949.txt"><input type="checkbox"></label> <a href="/media/sub/deeper/cp949.txt">cp949.txt</a> (<a href="/media/sub/deeper/cp949.txt?o=text">text</a>) (<a href="/media/sub/deeper/cp949.txt?o=raw">raw</a>)</td></tr><tr><td align="right" style="padding-right:10px;">5</td><td><label class="setting entry" data-own="false" data-url="/media/sub/deeper/deep.txt"><input type="checkbox"></label> <a href="/media/sub/deeper/deep.txt">deep.txt</a> (<a href="/media/sub/deeper/deep.txt?o=text">text</a>) (<a href="/media/sub/deeper/deep.txt?o=raw">raw</a>)</td></tr></table><table style="font-size:100%;"></table><br/><br/><script type="text/javascript">
+            function showSetting (box, on, own)
+{
+    const label = box.closest("label");
+    box.checked = on;
+    label.classList.toggle("own", own);
+    label.title = own ? "직접 설정함" : "위 폴더를 따름";
+}
+
+function onSetting (box, above, change)
+{
+    const label = box.closest("label");
+    box.onclick = (e) =>
+    {
+        const on = !box.checked;    // before this click
+        const own = label.classList.contains("own");
+        if (e.shiftKey && above() === null) {
+            box.checked = on;
+            return;
+        }
+        let setting = !on;
+        if (e.shiftKey) {
+            setting = own ? null : on;
+        } else if (setting === above()) setting = null;
+        showSetting(box, setting ?? above(), setting !== null);
+        change(setting);
+    };
+
+    // Some browsers do not pass a click with Shift on to the box
+    label.onclick = (e) =>
+    {
+        if (!e.shiftKey || e.target === box) return;
+        e.preventDefault();
+        clickSetting(box, e);
+    };
+}
+
+// As a click on the box, with Shift if e, an event, has it
+function clickSetting (box, e)
+{
+    box.dispatchEvent(new MouseEvent("click",
+            {shiftKey: e.shiftKey, cancelable: true}));
+}
+
+            const rootOn = false;
+
+            // Each box as it is set, else as the folder above it
+            function showAccess ()
+            {
+                let on = rootOn;
+                for (const l of document.querySelectorAll(".crumb")) {
+                    on = showBox(l, on);
+                }
+                for (const l of document.querySelectorAll(".entry")) {
+                    showBox(l, on);
+                }
+            }
+
+            function showBox (label, above)
+            {
+                const own = label.dataset.own;
+                const on = own ? own === "true" : above;
+                label.above = above;
+                showSetting(label.firstElementChild, on, own !== "");
+                return on;
+            }
+
+            async function setAccess (label, setting)
+            {
+                label.dataset.own = setting ?? "";
+                showAccess();
+                const m = setting === null ? "follow" : setting ? "on" : "off";
+                const res = await fetch(label.dataset.url +
+                        "?o=ac&invitee=guest@example.com&m=" + m, {method: "POST"});
+                if (res.ok) return;
+                alert("저장하지 못했습니다: " + res.status);
+                location.reload();
+            }
+
+            for (const l of document.querySelectorAll(".crumb, .entry")) {
+                onSetting(l.firstElementChild, () => l.above,
+                        (setting) => setAccess(l, setting));
+            }
+            showAccess();
+        </script></body></html>

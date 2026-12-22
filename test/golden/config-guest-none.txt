@@ -1,5 +1,4 @@
-POST /media/private?o=acdir&m=r
-origin: https://example.com
+GET /album/config
 status: 403
 content-type: text/html
 body-size: 76

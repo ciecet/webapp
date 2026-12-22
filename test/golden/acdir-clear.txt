@@ -1,6 +1,0 @@
-POST /media/sub?o=acdir&m=
-origin: https://ciecet.net
-status: 303
-location: /media/sub
-body-size: 0
----

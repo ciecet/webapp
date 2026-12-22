@@ -1,4 +1,4 @@
-GET /media/private/secret.txt?o=ac&m=r
+GET /media/private/secret.txt?o=ac&m=on
 status: 403
 content-type: text/html
 body-size: 76

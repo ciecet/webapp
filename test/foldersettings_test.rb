@@ -59,6 +59,19 @@ class FolderSettingsTest < Minitest::Test
         assert_equal %w(trip/one.jpg trip/day/three.jpg), on
     end
 
+    def test_the_root_follows_the_folders_above_it
+        @settings.set USER, ".", ".", false
+        trip = FolderSettings.new(File.join(@root, "trip"), "test",
+                default: true)
+        refute trip.folder_on?(USER, ".")
+        assert_empty trip.select(USER, "day", %w(day/three.jpg))
+        assert trip.folder_on?("b@example.com", ".")
+        assert_nil trip.own(USER, ".")
+        trip.set USER, ".", ".", true
+        assert trip.file_on?(USER, "day/three.jpg")
+        refute @settings.folder_on?(USER, ".")
+    end
+
     def test_accounts_have_their_own_settings
         @settings.set USER, ".", ".", false
         assert_empty on
@@ -88,6 +101,38 @@ class FolderSettingsTest < Minitest::Test
         assert_nil @settings.own(USER, "trip")
         refute File.exist?(file("trip"))
         assert_equal FILES.values.flatten, on
+    end
+
+    def test_finds_what_is_on_somewhere_below
+        @settings = FolderSettings.new(@root, "test", default: false)
+        refute @settings.on_below?(USER, ".")
+        @settings.set USER, "trip/day", "three.jpg", true
+        @settings.set "b@example.com", ".", "top.jpg", true
+        [@settings, FolderSettings.new(@root, "test", default: false)].
+                each { |settings|
+            assert settings.on_below?(USER, ".")
+            assert settings.on_below?(USER, "trip")
+            assert settings.on_below?(USER, "trip/day")
+            refute settings.on_below?(USER, "tri")
+            refute settings.on_below?("b@example.com", "trip")
+            assert_equal [USER, "b@example.com"], settings.accounts
+        }
+        @settings.set USER, "trip/day", "three.jpg", false
+        refute @settings.on_below?(USER, ".")
+        @settings.set USER, "trip/day", "three.jpg", nil
+        assert_equal ["b@example.com"], @settings.accounts
+    end
+
+    def test_finds_settings_below_a_link_to_a_folder
+        elsewhere = Dir.mktmpdir("foldersettings-test-")
+        FileUtils.mkdir_p File.join(elsewhere, "in")
+        File.symlink elsewhere, File.join(@root, "trip/link")
+        File.symlink @root, File.join(elsewhere, "in/circle")
+        @settings.set USER, "trip/link/in", ".", true
+        assert FolderSettings.new(@root, "test", default: false).
+                on_below?(USER, "trip")
+    ensure
+        FileUtils.rm_rf elsewhere
     end
 
     def test_settings_go_along_with_a_renamed_folder

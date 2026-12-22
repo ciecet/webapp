@@ -42,16 +42,10 @@ module Fixtures
         sh "magick", "-size", "20x20", "xc:blue", File.join(media, "pic two.png")
         2.times { |i| mp3 File.join(media, "song#{i + 1}.mp3") }
 
-        # access control: <dir>/.webapp/access/<user>/<entry>
-        grant = ->(rel_dir, user, entry) {
-            d = File.join(media, rel_dir, ".webapp/access", user)
-            FileUtils.mkdir_p d
-            File.write(File.join(d, entry), "")
-        }
-        grant.(".", GUEST, "sub")
-        grant.(".", GUEST, "hello world.txt")
-        grant.(".", "anyone", "link.url")
-        grant.("sub", GUEST, "nested.txt")
+        # access control: <dir>/.webapp/access/<user>
+        w.(".webapp/access/#{GUEST}", '{"hello world.txt": true}')
+        w.(".webapp/access/anyone", '{"link.url": true}')
+        w.("sub/.webapp/access/#{GUEST}", '{"nested.txt": true}')
 
         File.write(File.join(dir, "feed.xml"), <<~XML)
             <?xml version="1.0" encoding="UTF-8"?>

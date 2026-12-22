@@ -3,6 +3,7 @@ require_relative 'webapp'
 require_relative 'imageconverter'
 require_relative 'albumpage'
 require_relative 'albumconfigpage'
+require_relative 'access'
 require_relative 'foldersettings'
 require_relative 'thumbnail'
 
@@ -13,8 +14,9 @@ require_relative 'thumbnail'
 # fetch each photo. The album itself (GET <album>) is the page for browsers,
 # in albumpage.rb.
 #
-# Only photos the account has on are picked (foldersettings.rb). It turns
-# them on and off at <album>/config, in albumconfigpage.rb.
+# Only photos the account may read (access.rb) and has on are picked. It
+# turns them on and off at <album>/config, in albumconfigpage.rb. An account
+# that may read none is told so, and can do nothing else here.
 #
 # The sequences live in memory: after a restart the numbers start over at 1.
 class Album
@@ -35,11 +37,13 @@ class Album
         end
     end
 
-    # devices (Devices) are listed and allowed from the album's pages;
-    # clock (anything with now) and random are there for the tests
-    def initialize dir, devices: nil, clock: Monotonic, random: Random
+    # admins, accounts as for MediaBrowser, may read every photo, nil for
+    # everybody; devices (Devices) are listed and allowed from the album's
+    # pages; clock (anything with now) and random are there for the tests
+    def initialize dir, admins, devices: nil, clock: Monotonic, random: Random
         @folder = File.expand_path(dir)
         @devices = devices
+        @access = Access.new(@folder, admins:)
         @clock = clock
         @random = random
         @lock = Mutex.new
@@ -62,6 +66,15 @@ class Album
             return
         end
         raise WebApp::Forbidden, "no user" unless user
+        # a paired device keeps its page, for when it gets photos again
+        if path.empty? && !ctx.vars['SESSION_DEVICE'] && !photos_for?(user)
+            ctx.reply 200, "Content-Type: text/html; charset=utf-8"
+            ctx.io.write AlbumPage.no_photos(user, login)
+            return
+        end
+        if %w(devices config).include?(path[0]) && !photos_for?(user)
+            raise WebApp::Forbidden, "no photos for #{user}"
+        end
         return manage_devices(ctx, user, path.drop(1)) if path[0] == "devices"
         if path[0] == "config"
             return configure(ctx, user, path.drop(1), base, login)
@@ -88,15 +101,15 @@ class Album
     private
 
     # The account's sequence as of now, moved on first if the interval has
-    # passed or the current photo was turned off: [history, remain]. history
-    # is [[number, path], ...], oldest first; it is empty while the account
-    # has no photo on.
+    # passed or the current photo is no longer shown: [history, remain].
+    # history is [[number, path], ...], oldest first; it is empty while the
+    # account has no photo to show.
     def sequence user
         @lock.synchronize {
             now = @clock.now
             seq = (@sequences[user] ||=
                     {number: 0, history: [], changed: nil})
-            drop_turned_off user, seq[:history]
+            drop_not_shown user, seq[:history]
             due = seq[:history].empty? || now - seq[:changed] >= INTERVAL
             if due && (path = pick(user, seq[:history]))
                 seq[:number] += 1
@@ -109,11 +122,39 @@ class Album
         }
     end
 
-    # A photo turned off is kept no longer, nor are those before it: the
-    # numbers kept are always in a row, up to the current one
-    def drop_turned_off user, history
-        last = history.rindex { |_, path| !@scope.file_on?(user, path) }
+    # A photo turned off, or no longer readable, is kept no longer, nor are
+    # those before it: the numbers kept are always in a row, up to the
+    # current one
+    def drop_not_shown user, history
+        last = history.rindex { |_, path|
+            !@scope.file_on?(user, path) || !readable?(user, path)
+        }
         history.shift(last + 1) if last
+    end
+
+    def readable? user, path
+        @access.readable?(user, File.join(@folder, path))
+    end
+
+    # The photo list without what the user may not read
+    def readable_list user
+        photo_list.to_h { |folder, paths|
+            [folder, readable(user, folder, paths)]
+        }
+    end
+
+    def readable user, folder, paths
+        @access.select(user, File.join(@folder, folder), paths)
+    end
+
+    # Whether the user has any business here: an admin, or an account that
+    # may read some photo, shown or not
+    def photos_for? user
+        @access.admin?(user) || @lock.synchronize {
+            photo_list.any? { |folder, paths|
+                readable(user, folder, paths).any?
+            }
+        }
     end
 
     # A photo not in the history, unless there are no others. One moved or
@@ -130,7 +171,7 @@ class Album
     end
 
     def chosen user
-        photo_list.flat_map { |folder, paths|
+        readable_list(user).flat_map { |folder, paths|
             @scope.select(user, folder, paths)
         }
     end
@@ -189,7 +230,7 @@ class Album
         rel = path.empty? ? "." : path.join("/")
         case ctx.env['REQUEST_METHOD']
         when "GET"
-            if @lock.synchronize { photo?(rel) }
+            if @lock.synchronize { photo?(user, rel) }
                 return preview(ctx, rel)
             end
             folder = @lock.synchronize {
@@ -225,8 +266,9 @@ class Album
         raise WebApp::BadRequest, "bad JSON: #{e.message}"
     end
 
-    def photo? path
-        photo_list[File.dirname(path)]&.include?(path)
+    # Whether there is such a photo, for all the user is to know
+    def photo? user, path
+        photo_list[File.dirname(path)]&.include?(path) && readable?(user, path)
     end
 
     # Only what the photo list has can be turned on or off, so no name leads
@@ -235,9 +277,9 @@ class Album
         path = [folder, name].reject { |s| s == "." }.join("/")
         if path.empty?
             @scope.set user, ".", ".", on
-        elsif photo?(path)
+        elsif photo?(user, path)
             @scope.set user, *File.split(path), on
-        elsif photo_list.any? { |f, _| "#{f}/".start_with?("#{path}/") }
+        elsif below(path, readable_list(user).values.flatten).any?
             @scope.set user, path, ".", on
         else
             raise WebApp::NotFound, "no photo or folder #{path.inspect}"
@@ -250,7 +292,7 @@ class Album
     # that on is such a setting, not that of the folder above. above tells
     # the latter: null for the root, whose on is always its own.
     def listing user, folder
-        photos = below(folder, photo_list.values.flatten)
+        photos = below(folder, readable_list(user).values.flatten)
         if photos.empty? && folder != "."
             raise WebApp::NotFound, "no photos in #{folder.inspect}"
         end

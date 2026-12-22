@@ -1,0 +1,20 @@
+GET /album
+status: 200
+content-type: text/html; charset=utf-8
+body-size: 504
+---
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>album</title>
+<style>
+body { margin: 0; height: 100vh; display: flex; align-items: center;
+        justify-content: center; text-align: center;
+        background: #000; color: #eee; font: 16px sans-serif; }
+a { color: #8cf; }
+</style>
+</head><body><div>
+<p>볼 수 있는 사진이 없습니다</p>
+<p>guest@example.com [guest@example.com]</p>
+</div></body></html>

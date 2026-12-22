@@ -55,7 +55,7 @@ module TestApp
         # a run.
         clock = Struct.new(:now).new(0)
         devices = Devices.new("album", formats: ImageConverter::FORMATS)
-        album = Album.new(File.join(media, "album"),
+        album = Album.new(File.join(media, "album"), [Fixtures::ADMIN],
                 devices:, clock:, random: Random.new(1))
 
         WebApp::AppMap.new \

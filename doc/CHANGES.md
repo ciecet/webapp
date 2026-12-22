@@ -1,7 +1,22 @@
 # Setup changes
 
-What `bin/setup` creates outside ROOT, by version. Read the entries
-between two versions before moving from one to the other.
+What `bin/setup` creates outside ROOT, and what else has to change in an
+instance and its media tree, by version. Read the entries between two
+versions before moving from one to the other.
+
+## v2026.12.21.6
+
+- Who may read what in the media tree is kept in a new form: settings that
+  go for all below a folder, instead of a mark for each file. To move a
+  media tree and the instances on it, stop them all, then run
+  `tools/convert-access MEDIA BACKUP.tgz`. Every account can read the same
+  files as before.
+- In `etc/site.rb`, `Album` takes the list of users after its folder, as
+  `MediaBrowser` does, and the `Session` of `/album` takes no `users:`
+  anymore. Take the lines from the template.
+- To go back, stop the instances, delete the files (not folders) in every
+  `.webapp/access` of the media tree, unpack the backup there, and put the
+  old `etc/site.rb` back. Access given in between is lost.
 
 ## v2026.12.20.2
 

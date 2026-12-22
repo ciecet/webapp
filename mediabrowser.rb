@@ -6,21 +6,25 @@ require_relative 'util'
 require_relative 'webapp'
 require_relative 'textpager'
 require_relative 'signedlink'
+require_relative 'settingbox'
+require_relative 'access'
 
 class MediaBrowser
-    # per-directory app data: access/ (who may read what), thumb/, lock
+    # per-directory app data: access/ (see access.rb), thumb/, lock
     DATA = ".webapp"
     # never served or listed (.cache is the old name of DATA)
     HIDDEN = [DATA, ".cache"]
 
+    # admins may read all of src and give access to others (access.rb);
+    # without them, everybody is one
     def initialize src=".", admins=nil
         @source = src
-        @admins = admins
+        @access = Access.new(src, admins:)
     end
 
     # Each mp3 at path or below it. Of a folder, only the entries that
-    # readable.(path) lets through, as in its listing.
-    def each_mp3 path, readable, &proc
+    # visible.(path) lets through, as in its listing.
+    def each_mp3 path, visible, &proc
         if File.file?(path)
             if path =~ /\.mp3$/i
                 yield path
@@ -29,28 +33,67 @@ class MediaBrowser
 
         if File.directory?(path)
             (Dir.new(path).sort - [".", ".."]).each { |ent|
-                next unless readable.(path+"/"+ent)
-                each_mp3 path+"/"+ent, readable, &proc
+                next unless visible.(path+"/"+ent)
+                each_mp3 path+"/"+ent, visible, &proc
             }
         end
     end
 
-    def canread? path, user
-        checkread(path, user) || checkread(path, "anyone")
+    # The access of an account to a file or folder: accessScript shows it,
+    # and what follows from it for the boxes below. kind: "crumb" for a
+    # folder in the page's path, "entry" for what is listed.
+    def checkbox hostpath, urlpath, account, kind
+        %(<label class="setting #{kind}" data-own="#{
+            @access.own(account, hostpath)}" data-url="/#{urlpath
+            }"><input type="checkbox"></label> )
     end
 
-    def checkread path, user
-        File.file?(File.dirname(path)+
-                "/#{DATA}/access/#{user}/#{File.basename(path)}")
-    end
-
-    # Names user in its request: the invitee cookie is that of the access
+    # Names account in its request: the invitee cookie is that of the access
     # page opened last, which may be another person's
-    def checkbox hostpath, urlpath, user
-        %(<input style="width:20px;height:20px;" type="checkbox" #{
-            "checked='checked'" if checkread(hostpath, user)
-        } onclick="request('/#{urlpath}?o=ac&invitee=#{user
-        }&m='+(this.checked?'r':''),'')"></input> )
+    def accessScript account
+        %{<script type="text/javascript">
+            #{SettingBox::SCRIPT}
+            const rootOn = #{@access.on?(account, @source)};
+
+            // Each box as it is set, else as the folder above it
+            function showAccess ()
+            {
+                let on = rootOn;
+                for (const l of document.querySelectorAll(".crumb")) {
+                    on = showBox(l, on);
+                }
+                for (const l of document.querySelectorAll(".entry")) {
+                    showBox(l, on);
+                }
+            }
+
+            function showBox (label, above)
+            {
+                const own = label.dataset.own;
+                const on = own ? own === "true" : above;
+                label.above = above;
+                showSetting(label.firstElementChild, on, own !== "");
+                return on;
+            }
+
+            async function setAccess (label, setting)
+            {
+                label.dataset.own = setting ?? "";
+                showAccess();
+                const m = setting === null ? "follow" : setting ? "on" : "off";
+                const res = await fetch(label.dataset.url +
+                        "?o=ac&invitee=#{account}&m=" + m, {method: "POST"});
+                if (res.ok) return;
+                alert("저장하지 못했습니다: " + res.status);
+                location.reload();
+            }
+
+            for (const l of document.querySelectorAll(".crumb, .entry")) {
+                onSetting(l.firstElementChild, () => l.above,
+                        (setting) => setAccess(l, setting));
+            }
+            showAccess();
+        </script>}
     end
 
     # href that opens path (decoded, no leading "/") without login, for
@@ -86,7 +129,7 @@ class MediaBrowser
         invitee = nil
 
         user = ctx.vars['SESSION_USER']
-        if !@admins || @admins.include?(user)
+        if @access.admin?(user)
             privileged = true
             invitee = ctx.cookies["invitee"]
             invitee = ctx.queries["invitee"] if ctx.queries.include?("invitee")
@@ -95,7 +138,8 @@ class MediaBrowser
                 invitee = nil
             end
         else
-            unless ap.empty? || ctx.vars['LINK_GRANTED'] || canread?(hostpath, user)
+            unless ap.empty? || ctx.vars['LINK_GRANTED'] ||
+                    @access.visible?(user, hostpath)
                 raise WebApp::Forbidden, "Access denied for user:#{user}"
             end
         end
@@ -123,11 +167,12 @@ class MediaBrowser
         when "textpager"
             TextPager.new(hostpath).call ctx
         when "playlist", "playlistlow"
-            readable = ->(path) {
-                privileged || ctx.vars['LINK_GRANTED'] || canread?(path, user)
+            visible = ->(path) {
+                privileged || ctx.vars['LINK_GRANTED'] ||
+                        @access.visible?(user, path)
             }
             list = +""
-            each_mp3(hostpath, readable) { |mp3f|
+            each_mp3(hostpath, visible) { |mp3f|
                 list << mp3f << "\n"
             }
             raise WebApp::NotFound, "No mp3 to play" if list.empty?
@@ -144,30 +189,17 @@ class MediaBrowser
         when "ac"
             raise WebApp::Forbidden, "Unauthorized" unless invitee
             ctx.require_same_site
-            dir = File.dirname(hostpath)+"/#{DATA}/access/#{invitee}"
-            file = dir+"/#{File.basename(hostpath)}"
-            case ctx.queries['m']
-            when "r"
-                FileUtils.mkdir_p(dir)
-                open(file, "w") {|f|} # touch
-            else
-                FileUtils.rm_f(file)
+            unless File.exist?(hostpath)
+                raise WebApp::NotFound, "no #{hostpath} to give access to"
             end
+            modes = {"on" => true, "off" => false, "follow" => nil}
+            on = modes.fetch(ctx.queries['m']) {
+                raise WebApp::BadRequest, "access #{ctx.queries['m'].inspect}"
+            }
+            @access.set invitee, hostpath, on
+            ctx.log "media: #{user} set the access of #{invitee} to " +
+                    "#{ap.join("/").inspect}: #{ctx.queries['m']}"
             ctx.reply 200
-        when "acdir"
-            raise WebApp::Forbidden, "Unauthorized" unless invitee
-            ctx.require_same_site
-            dir = hostpath+"/#{DATA}/access/#{invitee}"
-            case ctx.queries['m']
-            when "r"
-                FileUtils.mkdir_p(dir)
-                (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).each { |fn|
-                    open(dir+"/#{fn}", "w") {|f|}
-                }
-            else
-                FileUtils.rm_rf(dir)
-            end
-            ctx.reply 303, %(Location: /#{(bp+ap).join("/").to_http})
         when "browse"
             out = StringIO.new
             out << "<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>"
@@ -181,30 +213,12 @@ class MediaBrowser
             out << %(#{ctx.vars['SESSION_HTML']}</div>)
 
             if invitee
-                out << %{<script type="text/javascript">
-                    function request (url, msg) {
-                        if (window.XMLHttpRequest) {
-                            req = new XMLHttpRequest();
-                        } else if (window.ActiveXObject) {
-                            req = new ActiveXObject("Microsoft.XMLHTTP");
-                        }
-                        req.open('POST', url, true);
-                        req.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-                        req.onreadystatechange = function () {
-                            if (req.readyState != 4) return;
-                            if (req.status != 200) {
-                                alert("Failed to send "+msg);
-                            }
-                        };
-                        req.send(msg);
-                    }
-                </script>}.htrim
+                out << "<style>#{SettingBox::STYLE}</style>"
                 out << "<div style='background-color:orange;padding:10px;'>"
                 out << %{Access control for <b>#{invitee.to_html}</b>.<br/>(change to: <input type='text' name='invitee' onchange='window.location.replace("?invitee="+value);'></input> }
-                (Dir.new(hostpath+"/#{DATA}/access").sort -
-                        [".", "..", invitee]).each { |e|
+                (@access.accounts - [invitee]).each { |e|
                     out << %(<a href="?invitee=#{e.to_http}">#{e.to_html}</a> )
-                } if File.directory?(hostpath+"/#{DATA}/access")
+                }
                 out << ")</div>"
             end
 
@@ -213,21 +227,21 @@ class MediaBrowser
             ap.each_index { |i|
                 p = (bp+ap[0..i]).join("/").to_http
                 if invitee
-                    check = checkbox(([@source]+ap[0..i]).join("/"), p, invitee)
+                    check = checkbox(([@source]+ap[0..i]).join("/"), p, invitee,
+                            "crumb")
                 end
                 out2 << %(#{check}<a href="/#{p}">#{ap[i].to_html}</a>)
             }
-            if invitee
-                acdir = "/#{(bp+ap).join("/").to_http}?o=acdir&invitee=#{invitee}"
-                out2 << %(<form method="post" style="display:inline;"><button formaction="#{acdir}&m=r">All</button> <button formaction="#{acdir}&m=">Clear</button></form>)
-            end
             out << %(<h2>#{out2.join(" / ")}</h2>)
 
             entries = (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).find_all { |e| File.exist?(hostpath+"/"+e) }
             unless privileged
-                entries = entries.find_all { |e|
-                    canread?(hostpath+"/#{e}", user)
+                (folders, files) = entries.partition { |e|
+                    File.directory?(hostpath+"/"+e)
                 }
+                entries &= folders.find_all { |e|
+                    @access.visible?(user, hostpath+"/"+e)
+                } + @access.select(user, hostpath, files)
             end
             dirs = entries.find_all {|e| File.directory?(hostpath+"/"+e) ||
                     e =~ /\.(pod|url)$/i }
@@ -240,7 +254,7 @@ class MediaBrowser
                 next if e =~ /^\./
                 p = (bp+ap+[e]).join("/").to_http
                 if invitee
-                    check = checkbox(hostpath+"/#{e}", p, invitee)
+                    check = checkbox(hostpath+"/#{e}", p, invitee, "entry")
                 end
                 out << %(<b>[DIR]</b> #{check}<a href="/#{(bp+ap+[e]).join("/").to_http}">#{e.to_html}</a><br>)
             }
@@ -288,14 +302,17 @@ class MediaBrowser
                     abr[12..-1] = ""
                 end
                 #out << %(<div style="position:relative;float:left;height:130px;overflow:hidden;" title="#{e.to_html}"><a href="?p=#{p}">)
-                check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
+                if invitee
+                    check = checkbox(hostpath+"/#{e}", p, invitee, "entry")
+                    space = %(<span style="display:inline-block;width:22px;"></span> )
+                end
                 out << %{
                     <div style="position:relative;float:left;height:130px;overflow:hidden;" title="#{e.to_html}">
                         <a onclick="showImage(#{i});">
                             <image style="padding:1px;" src="/#{p}?o=thumbnail"></image>
                         </a>
-                        <div style="color:black;font-size:12px;position:absolute;top:3px;left:3px;">#{check}#{abr.to_html}</div>
-                        <a href="/#{p}" style="text-decoration:none"><div style="color:white;font-size:12px;position:absolute;top:2px;left:2px;">#{check}#{abr.to_html}</div></a>
+                        <div style="color:black;font-size:12px;position:absolute;top:3px;left:3px;">#{space}#{abr.to_html}</div>
+                        <div style="font-size:12px;position:absolute;top:2px;left:2px;">#{check}<a href="/#{p}" style="color:white;text-decoration:none">#{abr.to_html}</a></div>
                     </div>
                 }.htrim
             }
@@ -317,7 +334,7 @@ class MediaBrowser
                 e = mp3s[i]
                 f = (bp+ap+[e]).join("/")
                 p = f.to_http
-                check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
+                check = checkbox(hostpath+"/#{e}", p, invitee, "entry") if invitee
                 out << %(#{check}<a href="#{signed_href(f)}" onclick="return playAudio(href);">#{e.to_html}</a>)
                 out << %( -- (<a href="#{signed_href(f, "playlistlow")}" onclick="return playAudio(href);">low</a>))
                 out << %( (<a href="#{signed_href(f, "raw")}">raw</a>))
@@ -334,10 +351,10 @@ class MediaBrowser
                     sizeh = sprintf("%.1f%s", size.to_f/1024, u)
                     size /= 1024
                 }
-                check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
+                check = checkbox(hostpath+"/#{e}", p, invitee, "entry") if invitee
                 out << "<tr>"
                 out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td>)
-                out << %(<a href="/#{p}">#{check}#{e.to_html}</a>)
+                out << %(#{check}<a href="/#{p}">#{e.to_html}</a>)
                 out << %( (<a href="/#{p}?o=text">text</a>))
                 out << %( (<a href="/#{p}?o=raw">raw</a>))
                 out << %(</td>)
@@ -355,17 +372,18 @@ class MediaBrowser
                     sizeh = sprintf("%.1f%s", size.to_f/1024, u)
                     size /= 1024
                 }
-                check = checkbox(hostpath+"/#{e}", p, invitee) if invitee
+                check = checkbox(hostpath+"/#{e}", p, invitee, "entry") if invitee
                 out << "<tr>"
                 if e =~ /\.(mp4|avi|mkv)$/i
-                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="#{signed_href((bp+ap+[e]).join("/"))}">#{check}#{e.to_html}</a></td>)
+                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td>#{check}<a href="#{signed_href((bp+ap+[e]).join("/"))}">#{e.to_html}</a></td>)
                 else
-                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td><a href="/#{p}">#{check}#{e.to_html}</a></td>)
+                    out << %(<td align="right" style="padding-right:10px;">#{sizeh}</td><td>#{check}<a href="/#{p}">#{e.to_html}</a></td>)
                 end
                 out << "</tr>"
             }
             out << %(</table>)
             out << %(<br/>)*2
+            out << accessScript(invitee) if invitee
             out << "</body></html>"
 
             ctx.reply 200,
