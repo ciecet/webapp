@@ -3,21 +3,19 @@ status: 200
 content-type: text/html
 set-cookie: invitee=guest@example.com; Path=/media; HttpOnly
 cache-control: no-cache
-body-size: 5384
+body-size: 5267
 ---
 <!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>sub&nbsp;/&nbsp;deeper</title></head><body style='font-size:150%;'><div style='position:absolute;top:20px;right:20px;float:right;text-align:right;background-color:rgba(255,255,255,0.7);'>[<a href="?invitee=">-</a>][admin@example.com]</div><style>.setting { cursor: pointer; user-select: none; }
 .setting input { appearance: none; position: relative;
         box-sizing: border-box; width: 22px; height: 22px; margin: 0;
-        vertical-align: middle; border: 2px solid #bbb;
-        border-radius: 4px; background: rgba(0, 0, 0, 0.6);
+        vertical-align: middle; border: 3px solid #999;
+        border-radius: 4px; background: #ccc;
         box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); cursor: pointer; }
 .setting input:checked::before { content: ""; position: absolute;
-        left: 5px; top: 0; width: 5px; height: 11px;
-        border: solid #ddd; border-width: 0 3px 3px 0;
+        left: 4px; top: -1px; width: 5px; height: 11px;
+        border: solid #000; border-width: 0 3px 3px 0;
         transform: rotate(45deg); }
-.setting.own input { border-color: #fff; background: #fff; }
-.setting.own input:checked { background: #07f; }
-.setting.own input:checked::before { border-color: #fff; }
+.setting.own input { border-color: orange; background: #fff; }
 </style><div style='background-color:orange;padding:10px;'>Access control for <b>guest@example.com</b>.<br/>(change to: <input type='text' name='invitee' onchange='window.location.replace("?invitee="+value);'></input> <a href="?invitee=anyone">anyone</a> )</div><h2><a href="/media">HOME</a> / <label class="setting crumb" data-own="true" data-url="/media/sub"><input type="checkbox"></label> <a href="/media/sub">sub</a> / <label class="setting crumb" data-own="" data-url="/media/sub/deeper"><input type="checkbox"></label> <a href="/media/sub/deeper">deeper</a></h2><div style="clear:both;"></div><table style="font-size:100%;"><tr><td align="right" style="padding-right:10px;">8.1K</td><td><label class="setting entry" data-own="" data-url="/media/sub/deeper/cp949.txt"><input type="checkbox"></label> <a href="/media/sub/deeper/cp949.txt">cp949.txt</a> (<a href="/media/sub/deeper/cp949.txt?o=text">text</a>) (<a href="/media/sub/deeper/cp949.txt?o=raw">raw</a>)</td></tr><tr><td align="right" style="padding-right:10px;">5</td><td><label class="setting entry" data-own="false" data-url="/media/sub/deeper/deep.txt"><input type="checkbox"></label> <a href="/media/sub/deeper/deep.txt">deep.txt</a> (<a href="/media/sub/deeper/deep.txt?o=text">text</a>) (<a href="/media/sub/deeper/deep.txt?o=raw">raw</a>)</td></tr></table><table style="font-size:100%;"></table><br/><br/><script type="text/javascript">
             function showSetting (box, on, own)
 {

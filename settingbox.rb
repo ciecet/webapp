@@ -1,24 +1,22 @@
 # The checkbox of a page for what a file or folder is set to
-# (foldersettings.rb), inside a label. It is solid for a setting of its own,
-# and hollow for what only follows the folder above. A click turns it on or
-# off, which leaves no setting when that is as the folder above; with Shift,
-# a click keeps on or off as it is and makes that a setting of its own, or
-# drops the setting.
+# (foldersettings.rb), inside a label. The check tells on or off, and the
+# border whether that is a setting of its own, orange, or only follows the
+# folder above, gray. A click turns it on or off, which leaves no setting
+# when that is as the folder above; with Shift, a click keeps on or off as it
+# is and makes that a setting of its own, or drops the setting.
 module SettingBox
     STYLE = <<~CSS
         .setting { cursor: pointer; user-select: none; }
         .setting input { appearance: none; position: relative;
                 box-sizing: border-box; width: 22px; height: 22px; margin: 0;
-                vertical-align: middle; border: 2px solid #bbb;
-                border-radius: 4px; background: rgba(0, 0, 0, 0.6);
+                vertical-align: middle; border: 3px solid #999;
+                border-radius: 4px; background: #ccc;
                 box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); cursor: pointer; }
         .setting input:checked::before { content: ""; position: absolute;
-                left: 5px; top: 0; width: 5px; height: 11px;
-                border: solid #ddd; border-width: 0 3px 3px 0;
+                left: 4px; top: -1px; width: 5px; height: 11px;
+                border: solid #000; border-width: 0 3px 3px 0;
                 transform: rotate(45deg); }
-        .setting.own input { border-color: #fff; background: #fff; }
-        .setting.own input:checked { background: #07f; }
-        .setting.own input:checked::before { border-color: #fff; }
+        .setting.own input { border-color: orange; background: #fff; }
     CSS
 
     # above: a function that tells whether the folder above is on, or null
