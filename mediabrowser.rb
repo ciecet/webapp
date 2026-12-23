@@ -297,7 +297,7 @@ class MediaBrowser
             end
             dirs = entries.find_all {|e| File.directory?(hostpath+"/"+e) ||
                     e =~ /\.(pod|url)$/i }
-            images = entries.find_all {|e| e =~ /\.(jpeg|jpg|png|gif|bmp)$/i }
+            images = entries.find_all {|e| e =~ Thumbnail::IMAGE }
             mp3s = entries.find_all {|e| e=~ /\.mp3$/i }
             txts = entries.find_all {|e| e=~ /\.txt$/i }
             etc = entries - dirs - images - mp3s - txts

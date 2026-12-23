@@ -5,6 +5,7 @@ require 'fileutils'
 # the image has changed since.
 module Thumbnail
     DATA = ".webapp"
+    IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i     # names of what counts as an image
 
     module_function
 

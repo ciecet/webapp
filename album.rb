@@ -23,7 +23,6 @@ class Album
     KEPT = 10                               # numbers answered per account
     INTERVAL = 10                           # a new photo after this; a few
                                             # minutes, once it is all built
-    IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i    # as MediaBrowser shows them
     TEXT_SIZE = 1024                        # bytes, as the protocol says
 
     # The default clock: seconds that never go back, unlike Time.now when
@@ -193,7 +192,8 @@ class Album
         @photos = files.reject { |folder, _| folder.match?(%r{(\A|/)\.[^/]}) }.
                 sort_by { |folder, _| folder == "." ? [] : folder.split("/") }.
                 to_h { |folder, names|
-            photos = names.grep(IMAGE).reject { |n| n.start_with?(".") }
+            photos = names.grep(Thumbnail::IMAGE).
+                    reject { |n| n.start_with?(".") }
             photos.map! { |n| "#{folder}/#{n}" } unless folder == "."
             [folder, photos]
         }.reject { |_, photos| photos.empty? }

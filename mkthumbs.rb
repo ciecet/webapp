@@ -12,8 +12,6 @@
 require 'find'
 require_relative 'thumbnail'
 
-IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i
-
 roots = ARGV.empty? ? ["."] : ARGV
 made = skipped = failed = 0
 Find.find(*roots) { |path|
@@ -25,7 +23,8 @@ Find.find(*roots) { |path|
         next
     end
     # nor does it list a name that is not UTF-8
-    next unless name.valid_encoding? && name =~ IMAGE && File.file?(path)
+    next unless name.valid_encoding? && name =~ Thumbnail::IMAGE &&
+            File.file?(path)
 
     if Thumbnail.fresh?(path)
         skipped += 1

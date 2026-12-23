@@ -94,7 +94,7 @@ Set by wrappers. Read them; write only the keys your own component owns.
 | `Access.new(tree, admins:)` | who may read what in a `FolderTree` or a part of one: `readable?(user, path)` reads the settings from the disk each time; `visible?` (also folders on the way to something readable) and `select(user, folder, files)` use what the tree has in memory. Admins may read all. `MediaBrowser` and `Album` each make one, for the tree they serve |
 | `FolderSettings.new(tree, name, default:)` | what is on or off in a tree of folders, per account; the nearest setting counts, looking up from a file to the top of the `FolderTree`, also above a part of it. `folder_on?` and `file_on?` read from the disk each time, the others from the tree. Kept in `.webapp/<name>/`, see below |
 | `SettingBox::STYLE`, `SettingBox::SCRIPT` | the checkbox pages show such a setting with |
-| `Thumbnail.of(path)` | path of the image's thumbnail, at most 128x128, made if it has none yet or the image changed since |
+| `Thumbnail.of(path)` | path of the image's thumbnail, at most 128x128, made if it has none yet or the image changed since. `Thumbnail::IMAGE` matches the names of what counts as an image |
 | `WebApp::Dir.new(dir)`, `WebApp::CGI.new(cmd)`, `WebApp::Dump.new` | components: directory listing, CGI program, request dump |
 
 ## Data kept in the media tree
