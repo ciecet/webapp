@@ -229,8 +229,8 @@ class FolderTree
     def look folder, linked
         dir = full(folder)
         watches = [@inotify.watch(dir, ENTRIES)]
-        names = Dir.children(dir)
-        folders = folders_in(dir)
+        names = usable(folder, Dir.children(dir))
+        folders = folders_in(dir) & names
         records = names.include?(DATA) ? records_in(dir, watches) : {}
 
         # a link below a link might lead round in a circle
@@ -244,6 +244,16 @@ class FolderTree
     rescue SystemCallError => e
         warn "FolderTree: leaving out #{folder}: #{e.message}"
         nil
+    end
+
+    # Those of names that a URL can have, and a regular expression can take
+    def usable folder, names
+        (usable, others) = names.partition(&:valid_encoding?)
+        unless others.empty?
+            warn "FolderTree: leaving out what is not named in UTF-8 in " +
+                    "#{folder}: #{others.map(&:inspect).join(", ")}"
+        end
+        usable
     end
 
     # name => account => text

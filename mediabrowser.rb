@@ -33,7 +33,8 @@ class MediaBrowser
     end
 
     # Each mp3 at path or below it. Of a folder, only the entries that
-    # visible.(path) lets through, as in its listing.
+    # visible.(path) lets through and that are named in UTF-8, as in its
+    # listing.
     def each_mp3 path, visible, &proc
         if File.file?(path)
             if path =~ /\.mp3$/i
@@ -43,7 +44,7 @@ class MediaBrowser
 
         if File.directory?(path)
             (Dir.new(path).sort - [".", ".."]).each { |ent|
-                next unless visible.(path+"/"+ent)
+                next unless ent.valid_encoding? && visible.(path+"/"+ent)
                 each_mp3 path+"/"+ent, visible, &proc
             }
         end
@@ -284,7 +285,8 @@ class MediaBrowser
             }
             out << %(<h2>#{out2.join(" / ")}</h2>)
 
-            entries = (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).find_all { |e| File.exist?(hostpath+"/"+e) }
+            # no URL can have a name that is not UTF-8
+            entries = (Dir.new(hostpath).sort - [".", ".."] - HIDDEN).find_all { |e| e.valid_encoding? && File.exist?(hostpath+"/"+e) }
             unless privileged
                 (folders, files) = entries.partition { |e|
                     File.directory?(hostpath+"/"+e)

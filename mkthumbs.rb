@@ -24,7 +24,8 @@ Find.find(*roots) { |path|
         Find.prune if File.directory?(path)
         next
     end
-    next unless name =~ IMAGE && File.file?(path)
+    # nor does it list a name that is not UTF-8
+    next unless name.valid_encoding? && name =~ IMAGE && File.file?(path)
 
     if Thumbnail.fresh?(path)
         skipped += 1

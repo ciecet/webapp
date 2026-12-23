@@ -32,6 +32,7 @@ module Fixtures
         w.("feed.pod", "file://#{File.join(dir, "feed.xml")}\n")
         w.("sub/nested.txt", "nested\n")
         w.("sub/deeper/deep.txt", "deep\n")
+        w.("sub/not utf-8 \xb0\xa1.mp3".b, "left out everywhere\n")
         w.("sub/deeper/cp949.txt", (1..300).map { |i| "#{i}: 가나다라 한글 문장 <&>\n" }.join.encode("CP949"))
         w.("private/secret.txt", "secret\n")
         w.("private/no extension", "%PDF-1.4\n")

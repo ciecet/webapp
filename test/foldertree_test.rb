@@ -90,6 +90,17 @@ class FolderTreeTest < Minitest::Test
         assert_watches_fit
     end
 
+    def test_leaves_out_names_that_are_not_utf8
+        assert_equal %w(a.jpg b.jpg), @tree.files["trip"]
+        put "trip/\xb0\xa1.jpg"
+        put "trip/\xb0\xa1/in.jpg"
+        (_, err) = capture_io { @tree.reread "trip" }
+        assert_equal %w(a.jpg b.jpg), @tree.files["trip"]
+        assert_equal %w(. other trip trip/day), @tree.files.keys.sort
+        assert_includes err, '"\xB0\xA1.jpg"'
+        assert_watches_fit
+    end
+
     def test_a_moved_folder_takes_all_below_it_along
         move "trip", "other/trip"
         moved = {"other/trip/day" => {"kim@example.com" => "day"}}

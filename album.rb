@@ -395,9 +395,8 @@ class Album
         v.to_i
     end
 
-    # File names need not be valid UTF-8, but JSON must be
+    # Without the rest of a character that the limit cuts through
     def text path
-        s = path.dup.force_encoding("UTF-8").scrub
-        s.byteslice(0, TEXT_SIZE).scrub("")
+        path.byteslice(0, TEXT_SIZE).scrub("")
     end
 end

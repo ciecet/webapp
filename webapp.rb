@@ -318,7 +318,9 @@ class Dir
             out << %(<a href="/#{::File.dirname(urlpath).to_http
                 }">(Parent Directory)</a><br/>)
         end
-        (::Dir.new(hostpath).sort - [".", ".."]).each { |e|
+        # no URL can have a name that is not UTF-8
+        (::Dir.new(hostpath).sort - [".", ".."]).select(&:valid_encoding?).
+                each { |e|
             out << %(<a href="/#{(urlpath+"/"+e).to_http
                 }">#{e.to_html}</a><br/>)
         }
