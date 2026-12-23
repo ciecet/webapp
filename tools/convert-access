@@ -13,7 +13,7 @@
 # files in every .webapp/access and unpack the backup in MEDIA.
 require 'fileutils'
 require 'open3'
-require_relative '../access'
+require_relative '../foldersettings'
 
 (root, backup) = ARGV
 unless root && ARGV.size <= 2
@@ -95,20 +95,22 @@ end
 abort "no backup, nothing changed: #{out}" unless status.success?
 
 marked.each { |folder| FileUtils.rm_r File.join(root, folder, MARKS) }
-writer = FolderSettings.new(root, "access", default: false)
+tree = FolderTree.new(root)
+writer = FolderSettings.new(tree, "access", default: false)
 settings.each { |account, folders|
     folders.each { |folder, own|
         own.each { |name, on| writer.set account, folder, name, on }
     }
 }
 
-access = Access.new(root, admins: [])
 wrong = marks.keys.reject { |account|
     folders.all? { |folder|
-        writer.select(account, folder, files[folder]) == before[account][folder]
+        files[folder].select { |name|
+            writer.file_on?(account, File.join(folder, name))
+        } == before[account][folder]
     }
 }
 abort "access differs for #{wrong.join(", ")}; go back to #{backup}" if
         wrong.any?
 puts "done: the same files as before for each of " +
-        "#{access.accounts.join(", ")}; the marks are in #{backup}"
+        "#{writer.accounts.join(", ")}; the marks are in #{backup}"

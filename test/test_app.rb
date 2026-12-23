@@ -9,6 +9,7 @@ require_relative '../session'
 require_relative '../mediabrowser'
 require_relative '../album'
 require_relative '../devices'
+require_relative '../foldertree'
 require_relative 'fixtures'
 
 module TestApp
@@ -55,11 +56,12 @@ module TestApp
         # a run.
         clock = Struct.new(:now).new(0)
         devices = Devices.new("album", formats: ImageConverter::FORMATS)
-        album = Album.new(File.join(media, "album"), [Fixtures::ADMIN],
+        tree = FolderTree.new(media)
+        album = Album.new(tree.below("album"), [Fixtures::ADMIN],
                 devices:, clock:, random: Random.new(1))
 
         WebApp::AppMap.new \
-            "/media" => FakeSession.new(MediaBrowser.new(media, [Fixtures::ADMIN])),
+            "/media" => FakeSession.new(MediaBrowser.new(tree, [Fixtures::ADMIN])),
             "/files" => WebApp::Dir.new(media),
             "/doc" => Session.new(WebApp::Dir.new(File.join(media, "sub")), users:),
             "/album/pair" => devices,       # before "/album", as in etc/site.rb

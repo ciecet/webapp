@@ -8,6 +8,7 @@ require 'fileutils'
 require 'json'
 require 'rack'
 require_relative '../album'
+require_relative '../foldertree'
 require_relative '../access'
 
 class AlbumTest < Minitest::Test
@@ -20,10 +21,12 @@ class AlbumTest < Minitest::Test
         %w(a.jpg b.png sub/c.jpeg notes.txt
                 .webapp/thumb/a.jpg sub/.hidden.jpg).each { |rel| put rel }
         @clock = Clock.new(Time.at(1_000_000))
-        @album = Album.new(@dir, nil, clock: @clock, random: Random.new(1))
+        @tree = FolderTree.new(@dir)
+        @album = Album.new(@tree, nil, clock: @clock, random: Random.new(1))
     end
 
     def teardown
+        @tree.close
         FileUtils.rm_rf @dir
     end
 
@@ -117,20 +120,32 @@ class AlbumTest < Minitest::Test
         assert_equal %w(a.jpg b.png sub/c.jpeg), texts.uniq.sort
     end
 
-    def test_new_photos_show_up_once_the_folder_is_walked_again
+    # Told by the kernel, not by the test
+    def test_new_and_moved_photos_show_up_by_themselves
         4.times { info; @clock.now += INTERVAL }
-        put "d.jpg"
-        refute_equal "d.jpg", info["text"]
-        @clock.now += Album::LIST_AGE
-        assert_equal "d.jpg", info["text"]
+        put "new/d.jpg"
+        assert_total 4
+        assert_equal "new/d.jpg", info["text"]
+        File.rename File.join(@dir, "sub"), File.join(@dir, "new/sub")
+        assert_total 4, "/new", 2
+        assert_equal 404, get("/config/sub").status
     end
 
-    def test_a_photo_gone_since_the_folder_was_walked_is_passed_over
+    # Waits until the config page counts that many photos in the folder
+    def assert_total all, folder = "", total = all
+        deadline = Time.now + 5
+        until (now = JSON.parse(patch("{}", folder).body)["total"]) == total
+            flunk "#{now.inspect} photos in #{folder}" if Time.now > deadline
+            sleep 0.05
+        end
+    end
+
+    def test_a_deleted_photo_is_passed_over_at_once
         info
         %w(a.jpg b.png).each { |rel| File.delete File.join(@dir, rel) }
         5.times {
-            @clock.now += INTERVAL
             assert_equal "sub/c.jpeg", info["text"]
+            @clock.now += INTERVAL
         }
     end
 
@@ -227,6 +242,7 @@ class AlbumTest < Minitest::Test
 
     def test_config_page_holds_the_folder_safely
         put "</script>.jpg"
+        @tree.reread "<"
         res = get("/config")
         assert_equal 200, res.status
         assert_includes res.body, 'u003c/script>.jpg'
@@ -234,14 +250,6 @@ class AlbumTest < Minitest::Test
         assert_equal 200, get("/config/sub").status
         assert_equal 404, get("/config/none").status
         assert_equal 404, get("/config/.webapp").status
-    end
-
-    def test_config_page_shows_new_photos_after_a_minute
-        get "/config"
-        put "d.jpg"
-        refute_includes get("/config").body, "d.jpg"
-        @clock.now += Album::CONFIG_LIST_AGE
-        assert_includes get("/config").body, "d.jpg"
     end
 
     def test_config_takes_changes_only_from_its_page_and_of_what_is_there
@@ -260,9 +268,9 @@ class AlbumTest < Minitest::Test
     # a@example.com is given sub, b@example.com is an admin
     def share
         admins = ["b@example.com"]
-        @access = Access.new(@dir, admins:)
+        @access = Access.new(@tree, admins:)
         @access.set "a@example.com", File.join(@dir, "sub"), true
-        @album = Album.new(@dir, admins, clock: @clock)
+        @album = Album.new(@tree, admins, clock: @clock)
     end
 
     def texts **opts

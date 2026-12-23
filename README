@@ -89,6 +89,7 @@ TESTS
     of the marks used before), album_test (the numbered sequence over
     time, on a clock the test moves, and the config requests),
     foldersettings_test (what is on, and the settings files),
+    foldertree_test (that its memory follows the disk),
     thumbnail_test (made once, where MediaBrowser looks),
     imageconverter_test (sizes, formats, cache), devices_test (pairing,
     and the token checks Session makes with it), session_test (which

@@ -3,6 +3,7 @@
 # required by name from app/. (Un)comment lines to connect a feature.
 # Directories used here must also be in etc/mounts.
 require 'session'
+require 'foldertree'
 require 'mediabrowser'
 require 'album'
 require 'devices'
@@ -15,12 +16,13 @@ require 'chad'
 # see what one of these gives them on the pages of /media.
 users = ["someone@example.com"]
 devices = Devices.new("album", formats: ImageConverter::FORMATS)
-album = Album.new("/path/to/media/picture", users, devices:)
+media = FolderTree.new("/path/to/media")     # one for all that use it
+album = Album.new(media.below("picture"), users, devices:)
 
 WebApp::AppMap.new(
     # Google returns every login here, also those of instances below a path
     "/oauth" => Session.new,
-    "/media" => Session.new(MediaBrowser.new("/path/to/media", users)),
+    "/media" => Session.new(MediaBrowser.new(media, users)),
     "/test" => Session.new(WebApp::Dump.new, users:),    # shows request details
     "/doc" => Session.new(WebApp::Dir.new("/path/to/media/doc"), users:),
     "/album/pair" => devices,   # before "/album": AppMap takes the first match

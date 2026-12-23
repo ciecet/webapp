@@ -6,17 +6,23 @@ require_relative 'foldersettings'
 # goes for all below it without a setting of its own (foldersettings.rb,
 # kept in <folder>/.webapp/access/<account>).
 #
-# root is the folder an app serves. What is on above it goes for it too, so
-# apps for different parts of one media tree agree. Paths here are those of
-# the file system, at or below root.
+# The tree (FolderTree, or a part of one) is what an app serves. What is on
+# above a part goes for it too, so apps for different parts of one media
+# tree agree. Paths here are those of the file system, at or below its root.
+#
+# readable? looks at the settings on the disk each time: ask it before a
+# file is handed out. What lists or shows many takes them from the tree's
+# memory (foldersettings.rb), and so does visible? for the folders on the
+# way to something readable.
 class Access
     ANYONE = "anyone"
 
     # admins: their accounts; without, everybody is one
-    def initialize root, admins: nil
-        @root = File.expand_path(root)
+    def initialize tree, admins: nil
+        @tree = tree
+        @root = tree.root
         @admins = admins
-        @settings = FolderSettings.new(@root, "access", default: false)
+        @settings = FolderSettings.new(tree, "access", default: false)
     end
 
     def admin? user
@@ -58,9 +64,12 @@ class Access
 
     # Where an account has a setting, and which: [path, on], by path
     def settings account
-        @settings.all(account).map { |folder, name, on|
+        files = @tree.files
+        @settings.all(account).select { |folder, name, _|
+            name == "." || files.fetch(folder, []).include?(name)
+        }.map { |folder, name, on|
             [File.absolute_path(File.join(folder, name), @root), on]
-        }.select { |path, _| File.exist?(path) }.sort
+        }.sort
     end
 
     # The setting of a file or folder for an account: true, false, or nil

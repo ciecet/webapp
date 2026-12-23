@@ -8,6 +8,7 @@ require 'tmpdir'
 require 'fileutils'
 require 'open3'
 require_relative '../access'
+require_relative '../foldertree'
 
 class AccessTest < Minitest::Test
     USER = "a@example.com"
@@ -22,10 +23,12 @@ class AccessTest < Minitest::Test
             FileUtils.mkdir_p File.dirname(path(file))
             File.write path(file), file
         }
-        @access = Access.new(@root, admins: [ADMIN])
+        @tree = FolderTree.new(@root)
+        @access = Access.new(@tree, admins: [ADMIN])
     end
 
     def teardown
+        @tree.close
         FileUtils.rm_rf @dir
     end
 
@@ -47,7 +50,7 @@ class AccessTest < Minitest::Test
         assert_empty readable(USER)
         assert_empty readable(nil)
         assert_equal FILES, readable(ADMIN)
-        assert_equal FILES, readable(nil, Access.new(@root))
+        assert_equal FILES, readable(nil, Access.new(@tree))
     end
 
     def test_a_folder_goes_for_all_below_it
@@ -77,7 +80,7 @@ class AccessTest < Minitest::Test
     end
 
     def test_a_folder_served_alone_has_what_is_on_above_it
-        open = Access.new(path("open"), admins: [ADMIN])
+        open = Access.new(@tree.below("open"), admins: [ADMIN])
         refute open.readable?(USER, path("open/a.txt"))
         @access.set USER, @root, true
         assert open.readable?(USER, path("open/a.txt"))
@@ -100,6 +103,7 @@ class AccessTest < Minitest::Test
                 [path("top.txt"), true]], @access.settings(USER)
         @access.set USER, path("open/in"), nil
         File.delete path("top.txt")
+        @tree.reread "."
         assert_equal [@root, path("open"), path("some/b.txt")],
                 @access.settings(USER).map(&:first)
     end
@@ -134,7 +138,7 @@ class AccessTest < Minitest::Test
 
         (out, status) = convert(backup)
         assert status.success?, out
-        @access = Access.new(@root, admins: [ADMIN])
+        FILES.each { |file| @tree.reread File.dirname(file) }
         assert_equal %w(top.txt open/a.txt open/b.txt some/b.txt),
                 readable(USER)
         assert_equal %w(top.txt), readable(nil)

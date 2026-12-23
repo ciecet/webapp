@@ -25,11 +25,11 @@ class MediaBrowser
         #settings .setting { pointer-events: none; }
     CSS
 
-    # admins may read all of src and give access to others (access.rb);
-    # without them, everybody is one
-    def initialize src=".", admins=nil
-        @source = src
-        @access = Access.new(src, admins:)
+    # Serves the files of tree, a FolderTree. admins may read all of them
+    # and give access to others (access.rb); without them, everybody is one.
+    def initialize tree, admins=nil
+        @source = tree.root
+        @access = Access.new(tree, admins:)
     end
 
     # Each mp3 at path or below it. Of a folder, only the entries that

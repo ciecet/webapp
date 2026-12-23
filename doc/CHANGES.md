@@ -4,6 +4,14 @@ What `bin/setup` creates outside ROOT, and what else has to change in an
 instance and its media tree, by version. Read the entries between two
 versions before moving from one to the other.
 
+## v2026.12.22
+
+- `MediaBrowser` and `Album` take a `FolderTree` instead of a path. In
+  `etc/site.rb`, make one for the media tree and give it to both, as the
+  template does.
+- Every folder of the media tree is watched by inotify. Where the tree has
+  more folders than `sysctl fs.inotify.max_user_watches` allows, raise that.
+
 ## v2026.12.21.6
 
 - Who may read what in the media tree is kept in a new form: settings that

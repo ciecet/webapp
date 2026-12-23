@@ -18,8 +18,10 @@ require_relative 'mediabrowser'
 
 map = WebApp::AppMap.new(
     "/test" => WebApp::Dump.new,
-    "/media" => MediaBrowser.new("/home/ciecet/private/video"),
-    "/tmp" => MediaBrowser.new("/home/ciecet/private/tmp"),
+    "/media" => MediaBrowser.new(
+            FolderTree.new("/home/ciecet/private/video")),
+    "/tmp" => MediaBrowser.new(
+            FolderTree.new("/home/ciecet/private/tmp")),
 )
 
 $stdout.sync = true

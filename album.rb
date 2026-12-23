@@ -24,8 +24,6 @@ class Album
     INTERVAL = 10                           # a new photo after this; a few
                                             # minutes, once it is all built
     IMAGE = /\.(jpeg|jpg|png|gif|bmp)$/i    # as MediaBrowser shows them
-    LIST_AGE = 10*60                        # walk the folder again after this
-    CONFIG_LIST_AGE = 60                    # but show new photos in config
     TEXT_SIZE = 1024                        # bytes, as the protocol says
 
     # The default clock: seconds that never go back, unlike Time.now when
@@ -37,21 +35,22 @@ class Album
         end
     end
 
-    # admins, accounts as for MediaBrowser, may read every photo, nil for
-    # everybody; devices (Devices) are listed and allowed from the album's
-    # pages; clock (anything with now) and random are there for the tests
-    def initialize dir, admins, devices: nil, clock: Monotonic, random: Random
-        @folder = File.expand_path(dir)
+    # tree (FolderTree, or a part of one) has the photos; admins, accounts
+    # as for MediaBrowser, may read every photo, nil for everybody; devices
+    # (Devices) are listed and allowed from the album's pages; clock
+    # (anything with now) and random are there for the tests
+    def initialize tree, admins, devices: nil, clock: Monotonic, random: Random
+        @tree = tree
         @devices = devices
-        @access = Access.new(@folder, admins:)
+        @access = Access.new(tree, admins:)
         @clock = clock
         @random = random
         @lock = Mutex.new
         # user => {number:, history: [[number, path], ...], changed:}
         @sequences = {}
+        @files = nil        # of the tree, what @photos was made of
         @photos = {}        # folder => paths of the photos in it
-        @scope = FolderSettings.new(@folder, "album", default: true)
-        @listed = nil
+        @scope = FolderSettings.new(tree, "album", default: true)
         @converter = ImageConverter.new
     end
 
@@ -122,18 +121,27 @@ class Album
         }
     end
 
-    # A photo turned off, or no longer readable, is kept no longer, nor are
-    # those before it: the numbers kept are always in a row, up to the
-    # current one
+    # A photo deleted, turned off or no longer readable is kept no longer,
+    # nor are those before it: the numbers kept are always in a row, up to
+    # the current one
     def drop_not_shown user, history
-        last = history.rindex { |_, path|
-            !@scope.file_on?(user, path) || !readable?(user, path)
-        }
+        last = history.rindex { |_, path| !shown?(user, path) }
         history.shift(last + 1) if last
     end
 
+    # Whether the photo is there for the user as things are on the disk
+    # now, which the photo list may be a moment behind
+    def shown? user, path
+        File.file?(full(path)) && @scope.file_on?(user, path) &&
+                readable?(user, path)
+    end
+
     def readable? user, path
-        @access.readable?(user, File.join(@folder, path))
+        @access.readable?(user, full(path))
+    end
+
+    def full path
+        File.join(@tree.root, path)
     end
 
     # The photo list without what the user may not read
@@ -144,7 +152,7 @@ class Album
     end
 
     def readable user, folder, paths
-        @access.select(user, File.join(@folder, folder), paths)
+        @access.select(user, full(folder), paths)
     end
 
     # Whether the user has any business here: an admin, or an account that
@@ -157,13 +165,12 @@ class Album
         }
     end
 
-    # A photo not in the history, unless there are no others. One moved or
-    # deleted since the folder was walked is passed over.
+    # A photo not in the history, unless there are no others
     def pick user, history
         photos = chosen(user)
         [photos - history.map(&:last), photos].each { |from|
             path = from.shuffle(random: @random).find { |photo|
-                File.file?(File.join(@folder, photo))
+                shown?(user, photo)
             }
             return path if path
         }
@@ -176,21 +183,20 @@ class Album
         }
     end
 
-    # Paths below the folder, by the folder each is in. Walking the whole
-    # tree takes a while, so the list is kept for LIST_AGE.
-    def photo_list max_age = LIST_AGE
-        now = @clock.now
-        if !@listed || now - @listed >= max_age
-            @photos = scan.group_by { |path| File.dirname(path) }
-            @listed = now
-        end
-        @photos
-    end
+    # The photos of the tree, by the folder each is in. Dot entries are left
+    # out, as in MediaBrowser's lists.
+    def photo_list
+        files = @tree.files
+        return @photos if files.equal?(@files)
 
-    # glob leaves out dot entries, which MediaBrowser hides too; .webapp
-    # holds its thumbnails
-    def scan
-        Dir.glob("**/*", base: @folder).grep(IMAGE)
+        @files = files
+        @photos = files.reject { |folder, _| folder.match?(%r{(\A|/)\.[^/]}) }.
+                sort_by { |folder, _| folder == "." ? [] : folder.split("/") }.
+                to_h { |folder, names|
+            photos = names.grep(IMAGE).reject { |n| n.start_with?(".") }
+            photos.map! { |n| "#{folder}/#{n}" } unless folder == "."
+            [folder, photos]
+        }.reject { |_, photos| photos.empty? }
     end
 
     def entry history, n
@@ -233,10 +239,7 @@ class Album
             if @lock.synchronize { photo?(user, rel) }
                 return preview(ctx, rel)
             end
-            folder = @lock.synchronize {
-                photo_list CONFIG_LIST_AGE
-                listing(user, rel)
-            }
+            folder = @lock.synchronize { listing(user, rel) }
             ctx.reply 200, "Content-Type: text/html; charset=utf-8",
                     "Cache-Control: no-cache"
             ctx.io.write AlbumConfigPage.html(base, login, folder)
@@ -301,19 +304,23 @@ class Album
         photos_in = photos.group_by { |path| subfolder(path) }
         here = photos_in.delete(nil) || []
         chosen_here = chosen_in.fetch(nil, []).to_set
+        own = @scope.own(user, folder)
+        above = @scope.above(user, folder)
+        on = own.nil? ? above : own
         {
             path: folder == "." ? [] : folder.split("/"),
-            on: @scope.folder_on?(user, folder),
-            own: !@scope.own(user, folder).nil?,
-            above: @scope.above(user, folder),
+            on: on,
+            own: !own.nil?,
+            above: above,
             chosen: chosen.size,
             total: photos.size,
             folders: photos_in.map { |name, inside|
                 path = folder == "." ? name : "#{folder}/#{name}"
+                setting = @scope.own(user, path)
                 {
                     name: name,
-                    on: @scope.folder_on?(user, path),
-                    own: !@scope.own(user, path).nil?,
+                    on: setting.nil? ? on : setting,
+                    own: !setting.nil?,
                     chosen: chosen_in.fetch(name, []).size,
                     total: inside.size,
                     cover: inside.first,
@@ -346,14 +353,14 @@ class Album
 
     def preview ctx, rel
         return photo(ctx, rel, "preview") unless ctx.queries["o"] == "thumbnail"
-        WebApp::File.new(Thumbnail.of(File.join(@folder, rel))).call ctx
+        WebApp::File.new(Thumbnail.of(full(rel))).call ctx
     end
 
     # The original as is, unless the query or the device's pairing asks for
     # a size or a format; each comes from the query first. Each photo sent
     # goes to the log: who asked, what for, and what they got.
     def photo ctx, rel, purpose
-        path = File.join(@folder, rel)
+        path = full(rel)
         device = ctx.vars['SESSION_DEVICE']
         paired = device || {}
         width = size(ctx, "width") || paired[:width]

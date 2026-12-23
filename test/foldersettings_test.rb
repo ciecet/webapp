@@ -16,10 +16,12 @@ class FolderSettingsTest < Minitest::Test
     def setup
         @root = Dir.mktmpdir("foldersettings-test-")
         FileUtils.mkdir_p File.join(@root, "trip/day")
-        @settings = FolderSettings.new(@root, "test", default: true)
+        @tree = FolderTree.new(@root)
+        @settings = FolderSettings.new(@tree, "test", default: true)
     end
 
     def teardown
+        @tree.close
         FileUtils.rm_rf @root
     end
 
@@ -45,7 +47,7 @@ class FolderSettingsTest < Minitest::Test
 
     def test_all_is_as_default_says_without_settings
         assert_equal FILES.values.flatten, on
-        @settings = FolderSettings.new(@root, "test", default: false)
+        @settings = FolderSettings.new(@tree, "test", default: false)
         assert_empty on
     end
 
@@ -61,8 +63,7 @@ class FolderSettingsTest < Minitest::Test
 
     def test_the_root_follows_the_folders_above_it
         @settings.set USER, ".", ".", false
-        trip = FolderSettings.new(File.join(@root, "trip"), "test",
-                default: true)
+        trip = FolderSettings.new(@tree.below("trip"), "test", default: true)
         refute trip.folder_on?(USER, ".")
         refute trip.above(USER, ".")
         assert_empty trip.select(USER, "day", %w(day/three.jpg))
@@ -72,6 +73,7 @@ class FolderSettingsTest < Minitest::Test
         refute trip.above(USER, ".")
         assert trip.file_on?(USER, "day/three.jpg")
         refute @settings.folder_on?(USER, ".")
+        assert_equal [[".", ".", true]], trip.all(USER)
     end
 
     def test_accounts_have_their_own_settings
@@ -106,11 +108,11 @@ class FolderSettingsTest < Minitest::Test
     end
 
     def test_finds_what_is_on_somewhere_below
-        @settings = FolderSettings.new(@root, "test", default: false)
+        @settings = FolderSettings.new(@tree, "test", default: false)
         refute @settings.on_below?(USER, ".")
         @settings.set USER, "trip/day", "three.jpg", true
         @settings.set "b@example.com", ".", "top.jpg", true
-        [@settings, FolderSettings.new(@root, "test", default: false)].
+        [@settings, FolderSettings.new(@tree, "test", default: false)].
                 each { |settings|
             assert settings.on_below?(USER, ".")
             assert settings.on_below?(USER, "trip")
@@ -131,7 +133,7 @@ class FolderSettingsTest < Minitest::Test
         File.symlink elsewhere, File.join(@root, "trip/link")
         File.symlink @root, File.join(elsewhere, "in/circle")
         @settings.set USER, "trip/link/in", ".", true
-        assert FolderSettings.new(@root, "test", default: false).
+        assert FolderSettings.new(@tree, "test", default: false).
                 on_below?(USER, "trip")
     ensure
         FileUtils.rm_rf elsewhere
@@ -142,15 +144,29 @@ class FolderSettingsTest < Minitest::Test
         File.rename File.join(@root, "trip"), File.join(@root, "journey")
         refute @settings.folder_on?(USER, "journey")
         assert @settings.folder_on?(USER, "trip")
+        @tree.reread "."
+        assert_equal [["journey", ".", false]], @settings.all(USER)
+    end
+
+    # One is asked before something is handed out, the other shows it
+    def test_what_is_changed_by_hand_holds_before_the_tree_has_it
+        @settings.set USER, "trip", ".", true
+        File.write file("trip"), '{".": false}'
+        refute @settings.folder_on?(USER, "trip")
+        refute @settings.file_on?(USER, "trip/one.jpg")
+        @tree.reread "trip"
+        assert_equal false, @settings.own(USER, "trip")
     end
 
     def test_a_broken_file_or_value_counts_as_none
         FileUtils.mkdir_p File.dirname(file("trip"))
         ["{", "[]"].each { |text|
             File.write file("trip"), text
+            @tree.reread "trip"
             assert_output(nil, /ignoring .*trip/) { on }
         }
         File.write file("trip"), '{".": "no", "one.jpg": false}'
+        @tree.reread "trip"
         assert_equal FILES.values.flatten - %w(trip/one.jpg), on
     end
 
