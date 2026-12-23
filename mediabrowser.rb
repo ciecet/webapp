@@ -183,7 +183,7 @@ class MediaBrowser
             privileged = true
             invitee = ctx.queries["invitee"]
             if invitee && !(invitee == 'anyone' ||
-                    invitee =~ /\A[a-zA-Z0-9.]+@[a-zA-Z0-9.]+\z/)
+                    invitee =~ /\A[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\z/)
                 invitee = nil
             end
         else

@@ -184,6 +184,7 @@ module Capture
         ["private-revoked",   "GET", "/media/private/secret.txt?o=text", cookie: GUEST],
         ["private-hidden",    "GET", "/media/private", cookie: GUEST],
         ["invitee-newline",   "GET", "/media/sub?invitee=a@b.c%0ax", cookie: ADMIN],
+        ["invitee-punctuated", "GET", "/media/sub?invitee=a-b_c@d-e.com", cookie: ADMIN],
         ["ac-grant-song",     "POST", "/media/song1.mp3?o=ac&m=on&#{TO_GUEST}", cookie: ADMIN,
             origin: ORIGIN],
         ["playlist-guest",    "GET", "/media/?o=playlist", cookie: GUEST],

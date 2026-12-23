@@ -1,0 +1,109 @@
+GET /media/sub?invitee=a-b_c@d-e.com
+status: 200
+content-type: text/html
+cache-control: no-cache
+body-size: 5400
+---
+<!DOCTYPE html><html><head><meta http-equiv='content-type' content='text/html; charset=UTF-8' /><meta name='viewport' content='width=device-width, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no'/><title>sub</title></head><body style='font-size:150%;'><div style='position:absolute;top:20px;right:20px;float:right;text-align:right;background-color:rgba(255,255,255,0.7);'>[<a href="?">-</a>][admin@example.com]</div><style>.setting { cursor: pointer; user-select: none; }
+.setting input { appearance: none; position: relative;
+        box-sizing: border-box; width: 22px; height: 22px; margin: 0;
+        vertical-align: middle; border: 3px solid #999;
+        border-radius: 4px; background: #ccc;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); cursor: pointer; }
+.setting input:checked::before { content: ""; position: absolute;
+        left: 4px; top: -1px; width: 5px; height: 11px;
+        border: solid #000; border-width: 0 3px 3px 0;
+        transform: rotate(45deg); }
+.setting.own input { border-color: orange; background: #fff; }
+/* as high for any number of settings: nothing below may move when a
+   click adds one */
+#settings { margin-top: 6px; padding: 1px; height: 7em;
+        overflow: auto; }
+#settings:empty::before { content: "직접 정한 것이 없습니다"; }
+#settings a { color: inherit; }
+#settings .setting { pointer-events: none; }
+</style><div style='background-color:orange;padding:10px;'>Access control for <b>a-b_c@d-e.com</b>.<br/>(change to: <input type='text' name='invitee' onchange='window.location.replace("?invitee="+value);'></input> <a href="?invitee=anyone">anyone</a> <a href="?invitee=guest@example.com">guest@example.com</a> )<div id="settings"></div></div><h2><a href="/media?invitee=a-b_c@d-e.com">HOME</a> / <label class="setting crumb" data-own="" data-url="/media/sub"><input type="checkbox"></label> <a href="/media/sub?invitee=a-b_c@d-e.com">sub</a></h2><b>[DIR]</b> <label class="setting entry" data-own="" data-url="/media/sub/deeper"><input type="checkbox"></label> <a href="/media/sub/deeper?invitee=a-b_c@d-e.com">deeper</a><br><div style="clear:both;"></div><table style="font-size:100%;"><tr><td align="right" style="padding-right:10px;">7</td><td><label class="setting entry" data-own="" data-url="/media/sub/nested.txt"><input type="checkbox"></label> <a href="/media/sub/nested.txt">nested.txt</a> (<a href="/media/sub/nested.txt?o=text">text</a>) (<a href="/media/sub/nested.txt?o=raw">raw</a>)</td></tr></table><table style="font-size:100%;"></table><br/><br/><script type="text/javascript">
+            function showSetting (box, on, own)
+{
+    const label = box.closest("label");
+    box.checked = on;
+    label.classList.toggle("own", own);
+    label.title = own ? "직접 설정함" : "직접 설정하지 않음";
+}
+
+function onSetting (box, above, change)
+{
+    const label = box.closest("label");
+    box.onclick = (e) =>
+    {
+        const on = !box.checked;    // before this click
+        const own = label.classList.contains("own");
+        let setting = !on;
+        if (e.shiftKey) {
+            setting = own ? null : on;
+        } else if (setting === above()) setting = null;
+        showSetting(box, setting ?? above(), setting !== null);
+        change(setting);
+    };
+
+    // Some browsers do not pass a click with Shift on to the box
+    label.onclick = (e) =>
+    {
+        if (!e.shiftKey || e.target === box) return;
+        e.preventDefault();
+        clickSetting(box, e);
+    };
+}
+
+// As a click on the box, with Shift if e, an event, has it
+function clickSetting (box, e)
+{
+    box.dispatchEvent(new MouseEvent("click",
+            {shiftKey: e.shiftKey, cancelable: true}));
+}
+
+            const rootOn = false;
+
+            // Each box as it is set, else as the folder above it
+            function showAccess ()
+            {
+                let on = rootOn;
+                for (const l of document.querySelectorAll(".crumb")) {
+                    on = showBox(l, on);
+                }
+                for (const l of document.querySelectorAll(".entry")) {
+                    showBox(l, on);
+                }
+            }
+
+            function showBox (label, above)
+            {
+                const own = label.dataset.own;
+                const on = own ? own === "true" : above;
+                label.above = above;
+                showSetting(label.firstElementChild, on, own !== "");
+                return on;
+            }
+
+            async function setAccess (label, setting)
+            {
+                label.dataset.own = setting ?? "";
+                showAccess();
+                const m = setting === null ? "follow" : setting ? "on" : "off";
+                const res = await fetch(label.dataset.url +
+                        "?o=ac&invitee=a-b_c@d-e.com&m=" + m, {method: "POST"});
+                if (res.ok) {
+                    document.getElementById("settings").innerHTML =
+                            await res.text();
+                    return;
+                }
+                alert("저장하지 못했습니다: " + res.status);
+                location.reload();
+            }
+
+            for (const l of document.querySelectorAll(".crumb, .entry")) {
+                onSetting(l.firstElementChild, () => l.above,
+                        (setting) => setAccess(l, setting));
+            }
+            showAccess();
+        </script></body></html>
