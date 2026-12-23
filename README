@@ -94,7 +94,8 @@ TESTS
     imageconverter_test (sizes, formats, cache), devices_test (pairing,
     and the token checks Session makes with it), session_test (which
     accounts get in, a login's way, and the cookie), webapp_test (which
-    app AppMap gives a path to). One alone:
+    app AppMap gives a path to), handlers_test (what a server answers
+    by itself). One alone:
 
         tools/test ruby test/album_test.rb
 

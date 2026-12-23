@@ -40,6 +40,10 @@ class Puma
             c.threads 0, @threads
             c.app app
 
+            # As in development, the default, Puma would answer a request
+            # it can't parse with its own backtrace
+            c.environment "production"
+
             # After stopping on a SIGTERM, Puma raises it again to die of
             # it. As process 1 of the container it can't, and would end
             # with 1, a failure to systemd.
