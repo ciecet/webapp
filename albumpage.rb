@@ -439,9 +439,12 @@ module AlbumPage
 
         document.onmousemove = showPanel;
         document.ontouchstart = showPanel;
+
+        // Also without the panel, which a device that joins brings up. Not
+        // while hidden: another tab would then not hear of that device.
         setInterval(() =>
         {
-            if (document.body.classList.contains("ui")) loadDevices();
+            if (!document.hidden) loadDevices();
         }, 5000);
 
         async function loadDevices ()
@@ -478,19 +481,23 @@ module AlbumPage
                 const details = $(id).closest("details");
                 details.querySelector(".count").textContent =
                         "(" + list[id].length + ")";
-                openIfJoined(details, id, list[id].map(d => d.id));
+                showJoined(details, id, list[id].map(d => d.id));
             }
         }
 
-        // A folded list opens by itself when a device joins it, also while
-        // the page was closed: the ids each list showed are kept in this
-        // browser, and none kept yet means none joined. A device that
-        // leaves does not open it: nothing in the list would show why.
-        function openIfJoined (details, id, ids)
+        // When a device joins a list, the panel comes up with the list open,
+        // also when it joined while the page was closed: the ids each list
+        // showed are kept in this browser, and none kept yet means none
+        // joined. A device that leaves does not do so: nothing in the list
+        // would show why.
+        function showJoined (details, id, ids)
         {
             const seen = localStorage.getItem(SEEN + id)?.split(" ");
-            if (seen && ids.some(k => !seen.includes(k))) details.open = true;
             localStorage.setItem(SEEN + id, ids.join(" "));
+            if (seen && ids.some(k => !seen.includes(k))) {
+                details.open = true;
+                showPanel();
+            }
         }
 
         // Each list starts folded, or as it was left in this browser
