@@ -205,7 +205,8 @@ class Album
 
     def describe ctx, entry, history, remain
         (number, path) = entry
-        ctx.reply 200, "Content-Type: application/json"
+        ctx.reply 200, "Content-Type: application/json",
+                "Album-Page: #{AlbumPage.version(KEPT)}"
         ctx.io.write JSON.generate({
             number: number,
             text: text(path),

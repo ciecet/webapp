@@ -1,3 +1,4 @@
+require 'digest'
 require 'json'
 require 'rack'
 
@@ -14,6 +15,8 @@ require 'rack'
 # The script is in a Ruby heredoc, which would turn a backslash into an
 # escape: keep backslashes out of it.
 module AlbumPage
+    DIGEST = Digest::SHA256.file(__FILE__).hexdigest[0, 12]
+
     module_function
 
     # base: the album's path without a trailing slash, e.g. "/album" (""
@@ -121,6 +124,7 @@ module AlbumPage
         <script>
         const base = #{JSON.generate(base)};
         const paired = #{device ? "true" : "false"};   // a browser as a device
+        const VERSION = "#{version(kept)}";
         const KEPT = #{kept};      // numbers the server keeps at most
         const SHOWN = 10000;    // ms the panel stays after the mouse stops
         const ORIGINAL = "album.original";  // localStorage: "1" for originals
@@ -134,6 +138,7 @@ module AlbumPage
         let loading = false;
         let current = null;     // {number, remain, kept} as last answered
         let nextAt = null;      // when the next number comes, in ms
+        let outdated = false;   // the server has another page by now
         let checkTimer = null;
         let panelTimer = null;
 
@@ -153,6 +158,7 @@ module AlbumPage
             const res = checkAccess(await fetch(base + path));
             if (res.status === 404) return null;
             if (!res.ok) throw new Error(path + ": " + res.status);
+            outdated = res.headers.get("Album-Page") !== VERSION;
             return res.json();
         }
 
@@ -327,6 +333,16 @@ module AlbumPage
             $("next").disabled = true;
         }
 
+        // Loads the page anew once the server has another one. It waits
+        // while someone looks at a pinned photo, and while in full screen,
+        // which a page cannot go back to by itself.
+        function renew ()
+        {
+            if (outdated && playing && !document.fullscreenElement) {
+                location.reload();
+            }
+        }
+
         // Asks for the current number whenever remain runs out
         async function check ()
         {
@@ -335,6 +351,7 @@ module AlbumPage
                 const info = await get("/current");
                 if (info) {
                     answered(info.current);
+                    renew();
                     delay = current.remain + 1;
                 } else {
                     clear();
@@ -582,6 +599,12 @@ module AlbumPage
         </script>
         </body></html>
         HTML
+    end
+
+    # Differs whenever the page does, apart from what is each user's own.
+    # The answers with a number carry it, for the pages already open.
+    def version kept
+        "#{DIGEST}-#{kept}"
     end
 
     # For a browser neither logged in nor paired: the way to either

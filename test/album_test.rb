@@ -339,6 +339,14 @@ class AlbumTest < Minitest::Test
         assert_includes res.body, 'const base = "";'
     end
 
+    # An open page loads itself anew when an answer names another version
+    def test_answers_name_the_version_of_the_page
+        version = get("/").body[/const VERSION = "(.+)";/, 1]
+        assert version
+        assert_equal version, get("/current").headers["album-page"]
+        assert_equal version, get("/1").headers["album-page"]
+    end
+
     def test_without_a_user_the_page_offers_login_and_pairing
         res = get("/", user: nil)
         assert_equal 200, res.status
