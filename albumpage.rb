@@ -3,7 +3,10 @@ require 'rack'
 
 # The /album page. The photo and its text fill the window; a panel shows up
 # while the mouse moves or a key steps, to step through the kept photos and
-# to allow or revoke devices. It makes the same requests as a device
+# to allow or revoke devices. While it plays, the page keeps a slot, so many
+# places behind the newest photo, and photos pass through it. A photo picked
+# is pinned instead, for as long as the server keeps it; then the page plays
+# on from there. It makes the same requests as a device
 # (ALBUM-PROTOCOL.md), with the login cookie instead of a token. A browser
 # paired as a device (devices.rb) gets the page too, with a button to
 # unpair instead of the device lists.
@@ -14,9 +17,9 @@ module AlbumPage
     module_function
 
     # base: the album's path without a trailing slash, e.g. "/album" (""
-    # at the root); login: Session's login link; device: SESSION_DEVICE of
-    # a paired browser
-    def html base, login, device: nil
+    # at the root); login: Session's login link; kept: how many numbers the
+    # album keeps at most; device: SESSION_DEVICE of a paired browser
+    def html base, login, kept:, device: nil
         <<~HTML
         <!DOCTYPE html>
         <html lang="ko"><head>
@@ -29,13 +32,17 @@ module AlbumPage
         body { color: #eee; font: 14px sans-serif; cursor: none; }
         body.ui { cursor: auto; }
         a { color: #8cf; }
+        /* A double click or tap is for the page: no selection, no zoom */
         #photo { position: fixed; inset: 0; width: 100%; height: 100%;
-                object-fit: contain; }
-        #text { position: fixed; left: 0; right: 0; bottom: 0;
-                padding: 6px 12px; text-align: center;
-                text-shadow: 0 0 3px #000, 0 0 6px #000; }
-        .panel { display: none; }
-        body.ui .panel { display: block; }
+                object-fit: contain; user-select: none;
+                touch-action: manipulation; }
+        #bottom { position: fixed; left: 0; right: 0; bottom: 0;
+                text-align: center; }
+        #text { padding: 6px 12px; }
+        #text, #status { text-shadow: 0 0 3px #000, 0 0 6px #000; }
+        .panel, #status { display: none; }
+        body.ui .panel, body.ui #status, body.pinned #status {
+                display: block; }
         .panel button { font: inherit; padding: 6px 12px; }
         .side { position: fixed; top: 35%; height: 30%; width: 64px;
                 font-size: 32px; color: #fff; border: 0;
@@ -43,74 +50,90 @@ module AlbumPage
         .side:disabled { opacity: 0.2; }
         #prev { left: 0; }
         #next { right: 0; }
-        /* Two boxes side by side, or the device box below the other when
-           both do not fit; clicks between them pass through */
+        /* Two boxes side by side, or the menu below the status when both
+           do not fit; clicks between them pass through */
         #top { position: fixed; top: 0; left: 0; right: 0;
                 pointer-events: none; }
-        #top > div { padding: 8px 14px; background: rgba(0, 0, 0, 0.75);
-                pointer-events: auto; }
-        #view { float: left; }
-        #view label, #view a { margin-left: 12px; }
+        #top > div { padding: 8px 14px; pointer-events: auto; }
+        body.ui #top > div { background: rgba(0, 0, 0, 0.75); }
+        #status { float: left; }
+        #pin { width: 20px; height: 20px; margin-right: 4px;
+                vertical-align: -4px; fill: #fc6; stroke: #000; }
+        body:not(.pinned) #pin { display: none; }
+        #menu { float: right; max-width: 440px; max-height: 70vh;
+                overflow: auto; text-align: right; }
+        #fullscreen, #menu > label, #menu > a { display: block;
+                margin: 10px 0 10px auto; }
         #fullscreen svg { width: 16px; height: 16px; vertical-align: -3px;
                 fill: none; stroke: currentColor; stroke-width: 2.5; }
-        #devices { float: right; max-width: 440px; max-height: 70vh;
-                overflow: auto; }
-        #account { text-align: right; }
-        #devices summary { margin: 10px 0 4px; font-weight: bold; }
-        #devices details[open] .count { display: none; }
-        #devices ul { margin: 0; padding-left: 18px; }
-        #devices b { font-size: 16px; letter-spacing: 1px; }
-        #devices .name { padding: 0; border: 0; color: inherit;
+        #account { margin-bottom: 28px; }
+        #menu details:first-of-type { margin-top: 28px; }
+        #menu summary { margin: 10px 0 4px; font-weight: bold;
+                list-style: none; }
+        #menu summary::-webkit-details-marker { display: none; }
+        /* The mark of a list folded or open, right of its title */
+        #menu summary::after { content: ""; display: inline-block;
+                margin-left: 6px; border: 5px solid transparent;
+                border-right-color: currentColor; }
+        #menu details[open] summary::after { vertical-align: -3px;
+                border-color: currentColor transparent transparent; }
+        #menu details[open] .count { display: none; }
+        #menu ul { margin: 0; padding-left: 0; padding-right: 16px;
+                list-style: none; }
+        #menu b { font-size: 16px; letter-spacing: 1px; }
+        #menu .name { padding: 0; border: 0; color: inherit;
                 background: none; text-decoration: underline dotted;
                 cursor: pointer; }
-        #moves { position: fixed; left: 0; right: 0; bottom: 36px;
-                text-align: center; }
-        #remain { margin-bottom: 6px;
-                text-shadow: 0 0 3px #000, 0 0 6px #000; }
-        #range button, #newest { min-width: 32px; margin: 0 1px;
+        #moves { margin-bottom: 6px; }
+        #moves button { min-width: 32px; margin: 0 1px;
                 padding: 6px 3px; border: 0; color: #eee;
                 background: rgba(0, 0, 0, 0.6); }
-        #newest { margin-left: 12px; padding: 6px 10px; }
-        #range .on { color: #000; background: #8cf; }
-        #range .wait { opacity: 0.5; }
+        #moves #mode { margin-right: 12px; padding: 6px 10px; }
+        #moves #newest { margin-left: 12px; padding: 6px 10px; }
+        #moves .on { color: #000; background: #8cf; }
+        #moves .wait { opacity: 0.5; }
         </style>
         </head><body>
         <img id="photo" alt="">
-        <div id="text"></div>
         <button id="prev" class="panel side">&#9664;</button>
         <button id="next" class="panel side">&#9654;</button>
-        <div id="top" class="panel">
-          <div id="view">
+        <div id="top">
+          <div id="status"><svg id="pin" viewBox="0 0 24 24"><path
+            transform="rotate(40 12 12)"
+            d="M7 2h10v2l-2 1v6l4 4v2H5v-2l4-4V5L7 4zM11 17h2v5l-1 2-1-2z"
+            /></svg><span id="message"></span></div>
+          <div id="menu" class="panel">
+            <div id="account">#{login}</div>
             <button id="fullscreen" title="전체 화면"><svg viewBox="0 0 24 24">
               <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
             <label><input type="checkbox" id="original"> 원본 그대로</label>
             #{config_link(base) unless device}
-          </div>
-          <div id="devices">
-            <div id="account">#{login}</div>
             #{device ? unpair_part(device) : lists_part}
           </div>
         </div>
-        <div id="moves" class="panel">
-          <div id="remain"></div>
-          <span id="range"></span><button id="newest">최신</button>
+        <div id="bottom">
+          <div id="moves" class="panel">
+            <button id="mode" title="space 키"></button><span
+              id="range"></span><button id="newest">최신</button>
+          </div>
+          <div id="text"></div>
         </div>
         <script>
         const base = #{JSON.generate(base)};
         const paired = #{device ? "true" : "false"};   // a browser as a device
-        const IDLE = 5000;      // ms after an input before the photos move on
-        const SHOWN = 3000;     // ms the panel stays after the mouse stops
+        const KEPT = #{kept};      // numbers the server keeps at most
+        const SHOWN = 10000;    // ms the panel stays after the mouse stops
         const ORIGINAL = "album.original";  // localStorage: "1" for originals
         const OPEN = "album.open.";     // + list id, localStorage: "1" if open
         const SEEN = "album.seen.";     // + list id, localStorage: its ids
 
         const $ = (id) => document.getElementById(id);
+        let playing = true;     // photos pass by; if not, one is pinned
         let wanted = null;      // number to show, set by input and by time
         let loaded = null;      // number whose photo is on the screen
         let loading = false;
         let current = null;     // {number, remain, kept} as last answered
         let nextAt = null;      // when the next number comes, in ms
-        let lastInput = 0;
         let checkTimer = null;
         let panelTimer = null;
 
@@ -175,7 +198,8 @@ module AlbumPage
         // One request at a time, then on to wherever wanted went meanwhile:
         // a photo passed by on the way is not shown. One that fails shows
         // as failed, and the numbers go on as usual, unless the number is
-        // no longer kept: then on to one that is.
+        // no longer kept: then on to one that is. The answer's current is
+        // left to check: it is old by the time a slow photo has come.
         async function load ()
         {
             if (loading) return;
@@ -191,7 +215,6 @@ module AlbumPage
                     const img = new Image();
                     img.src = url;
                     await img.decode();
-                    answered(info.current);
                     if (n !== wanted) continue;
                     const old = $("photo").src;
                     $("photo").src = url;
@@ -216,59 +239,70 @@ module AlbumPage
         // After a failed photo: true when wanted moved, as it was not kept
         async function gone ()
         {
+            const failed = wanted;
             try {
                 const info = await get("/current");
-                if (!info) return false;
-                answered(info.current);
-                return keep();
+                if (info) answered(info.current);
             } catch (e) {
-                return false;
+                console.error(e);
             }
+            return wanted !== failed;
         }
 
-        // Into the kept range: after a server restart, the numbers start
-        // over below wanted
-        function keep ()
-        {
-            if (wanted > current.number) {
-                want(current.number);
-            } else if (wanted < oldest()) {
-                want(oldest());
-            } else return false;
-            return true;
-        }
-
+        // Playing, the slot stays and wanted moves along with the numbers.
+        // Pinned, wanted stays until its number is no longer kept. Either
+        // way it ends up on a kept number: after a server restart, the
+        // numbers start over below wanted.
         function answered (c)
         {
+            const slot = current ? current.number - wanted : 0;
             current = c;
             nextAt = Date.now() + c.remain * 1000;
-            countDown();
+            if (playing) wanted = c.number - slot;
+            if (wanted < oldest() || wanted > c.number) {
+                playing = true;
+                wanted = wanted > c.number ? c.number : oldest();
+            }
+            redraw();
+            load();
         }
 
-        // Until the next number, counted down each second
-        function countDown ()
+        // The number shown. When the next one pushes a pinned photo out of
+        // those kept, also the time until then, counted down each second.
+        function tellStatus ()
         {
-            if (nextAt === null) return;
-            const s = Math.max(Math.ceil((nextAt - Date.now()) / 1000), 0);
-            $("remain").textContent = "다음 사진까지 " +
-                    (s < 60 ? "" : Math.floor(s / 60) + "분 ") + s % 60 + "초";
+            let message = current ? wanted + "번" : "";
+            if (!playing && current.number - wanted === KEPT - 1) {
+                message += " (재생까지 " + left() + ")";
+            }
+            $("message").textContent = message;
         }
 
-        setInterval(countDown, 1000);
+        // Until the next number
+        function left ()
+        {
+            const s = Math.max(Math.ceil((nextAt - Date.now()) / 1000), 0);
+            return (s < 60 ? "" : Math.floor(s / 60) + "분 ") + s % 60 + "초";
+        }
+
+        setInterval(tellStatus, 1000);
 
         // The kept numbers, oldest to newest, with the wanted one marked;
         // dimmed until its photo is on the screen
         function redraw ()
         {
-            if (!current || wanted === null) return;
+            document.body.classList.toggle("pinned", !playing);
+            $("mode").textContent = playing ? "고정" : "재생";
+            tellStatus();
+            if (!current) return;
             $("prev").disabled = wanted <= oldest();
-            $("next").disabled = wanted >= current.number;
+            $("next").disabled = playing && wanted >= current.number;
             const cells = [];
             for (let n = oldest(); n <= current.number; n++) {
                 const b = document.createElement("button");
                 b.textContent = n;
                 if (n === wanted) b.className = loaded === n ? "on" : "on wait";
-                b.onclick = () => go(n);
+                b.onclick = () => pin(n);
                 cells.push(b);
             }
             $("range").replaceChildren(...cells);
@@ -278,23 +312,22 @@ module AlbumPage
         // goes too
         function clear ()
         {
+            playing = true;
             wanted = null;
             loaded = null;
             current = null;
             nextAt = null;
+            redraw();
             const old = $("photo").src;
             $("photo").removeAttribute("src");
             if (old.startsWith("blob:")) URL.revokeObjectURL(old);
             $("text").textContent = "사진이 아직 없습니다";
-            $("remain").textContent = "";
             $("range").replaceChildren();
             $("prev").disabled = true;
             $("next").disabled = true;
         }
 
-        // Asks for the current number whenever remain runs out, and keeps
-        // wanted in the kept range. Unless there was input in the last 5
-        // seconds, moves one step on from the number wanted.
+        // Asks for the current number whenever remain runs out
         async function check ()
         {
             let delay = 30;
@@ -302,13 +335,6 @@ module AlbumPage
                 const info = await get("/current");
                 if (info) {
                     answered(info.current);
-                    if (wanted === null) {
-                        want(current.number);
-                    } else if (!keep() && Date.now() - lastInput >= IDLE &&
-                            wanted < current.number) {
-                        want(wanted + 1);
-                    }
-                    redraw();
                     delay = current.remain + 1;
                 } else {
                     clear();
@@ -321,27 +347,64 @@ module AlbumPage
             checkTimer = setTimeout(check, delay * 1000);
         }
 
-        function go (number)
+        // The photo picked stays on the screen
+        function pin (number)
         {
-            lastInput = Date.now();
             showPanel();
-            if (!current || number < oldest() || number > current.number) {
-                return;
-            }
+            if (!current || number < oldest()) return;
+            playing = false;
             want(number);
         }
 
-        $("prev").onclick = () => go(wanted - 1);
-        $("next").onclick = () => go(wanted + 1);
-        $("newest").onclick = () => go(current?.number);
+        function playNewest ()
+        {
+            showPanel();
+            if (!current) return;
+            playing = true;
+            want(current.number);
+        }
+
+        // Pins the photo shown, or plays on from it
+        function switchMode ()
+        {
+            showPanel();
+            if (!current) return;
+            playing = !playing;
+            redraw();
+        }
+
+        function previous ()
+        {
+            pin(wanted - 1);
+        }
+
+        // Past the newest there is nothing to pin: from there on it plays
+        function next ()
+        {
+            if (wanted < current?.number) {
+                pin(wanted + 1);
+            } else playNewest();
+        }
+
+        $("prev").onclick = previous;
+        $("next").onclick = next;
+        $("newest").onclick = playNewest;
+        $("mode").onclick = switchMode;
+        $("photo").ondblclick = switchMode;
         document.onkeydown = (e) =>
         {
-            if (e.key === "ArrowLeft") go(wanted - 1);
-            if (e.key === "ArrowRight") go(wanted + 1);
+            if (e.key === "ArrowLeft") previous();
+            if (e.key === "ArrowRight") next();
+            if (e.key === " ") {
+                // not also a click on the button clicked last
+                e.preventDefault();
+                document.activeElement.blur();
+                if (!e.repeat) switchMode();
+            }
         };
 
         // The panel shows while the mouse moves, and stays while it is over
-        // the device list
+        // the menu
         function showPanel ()
         {
             if (!document.body.classList.contains("ui")) loadDevices();
@@ -352,7 +415,7 @@ module AlbumPage
 
         function hidePanel ()
         {
-            if ($("devices").matches(":hover")) {
+            if ($("menu").matches(":hover")) {
                 panelTimer = setTimeout(hidePanel, SHOWN);
             } else document.body.classList.remove("ui");
         }
@@ -394,8 +457,6 @@ module AlbumPage
             $("mine").replaceChildren(...list.mine.map(d => item(
                     [named(d), spec(d), ago(d.last)],
                     "해제", () => revoke(d))));
-            if (!list.waiting.length) $("waiting").append(item(["없음"]));
-            if (!list.mine.length) $("mine").append(item(["없음"]));
             for (const id of ["waiting", "mine"]) {
                 const details = $(id).closest("details");
                 details.querySelector(".count").textContent =
@@ -416,7 +477,7 @@ module AlbumPage
         }
 
         // Each list starts folded, or as it was left in this browser
-        for (const details of document.querySelectorAll("#devices details")) {
+        for (const details of document.querySelectorAll("#menu details")) {
             const key = OPEN + details.querySelector("ul").id;
             details.open = localStorage.getItem(key) === "1";
             details.ontoggle = () =>
@@ -462,7 +523,6 @@ module AlbumPage
             b.append(parts[0]);
             li.append(b);
             for (const p of parts.slice(1)) if (p) li.append(" ", p);
-            if (!label) return li;
             const button = document.createElement("button");
             button.textContent = label;
             button.onclick = action;
@@ -562,7 +622,7 @@ module AlbumPage
     end
 
     def lists_part
-        %(<details><summary>허용을 기다리는 기기
+        %(<details><summary>연결 대기중
               <span class="count"></span></summary>
             <ul id="waiting"></ul></details>
           <details><summary>내 기기 <span class="count"></span></summary>

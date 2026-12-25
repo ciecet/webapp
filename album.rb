@@ -21,8 +21,8 @@ require_relative 'thumbnail'
 # The sequences live in memory: after a restart the numbers start over at 1.
 class Album
     KEPT = 10                               # numbers answered per account
-    INTERVAL = 10                           # a new photo after this; a few
-                                            # minutes, once it is all built
+    INTERVAL = 10                           # a new photo after this; more
+                                            # than a minute feels too long
     TEXT_SIZE = 1024                        # bytes, as the protocol says
 
     # The default clock: seconds that never go back, unlike Time.now when
@@ -82,7 +82,7 @@ class Album
         case path
         in []
             ctx.reply 200, "Content-Type: text/html; charset=utf-8"
-            ctx.io.write AlbumPage.html(base, login,
+            ctx.io.write AlbumPage.html(base, login, kept: KEPT,
                     device: ctx.vars['SESSION_DEVICE'])
         in ["current"]
             raise WebApp::NotFound, "no photo yet" if history.empty?
