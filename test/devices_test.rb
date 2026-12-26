@@ -29,7 +29,8 @@ class DevicesTest < Minitest::Test
 
     def request app, method, path, body: nil, token: nil, origin: nil,
             cookie: nil
-        env = {method: method, input: body && JSON.generate(body)}
+        body = JSON.generate(body) unless body.nil? || body.is_a?(String)
+        env = {method: method, input: body}
         env["CONTENT_TYPE"] = "application/json" if body
         env["HTTP_AUTHORIZATION"] = "Bearer #{token}" if token
         env["HTTP_ORIGIN"] = origin if origin
@@ -92,6 +93,17 @@ class DevicesTest < Minitest::Test
         }
         assert_equal 400, request(@devices, "POST", "/", body: [1]).status
         assert_equal 404, request(@devices, "PUT", "/").status
+    end
+
+    def test_a_name_must_be_utf8
+        not_utf8 = "{\"name\":\"\xB0\xA1\"}".b
+        assert_equal 400, pair(not_utf8).status
+        assert_equal 200, manage("GET").status
+
+        paired
+        id = JSON.parse(manage("GET").body)["mine"][0]["id"]
+        assert_equal 400, manage("PUT", "#{id}/name", body: not_utf8).status
+        assert_equal 200, manage("GET").status
     end
 
     def test_the_log_shows_what_a_device_sent

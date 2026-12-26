@@ -323,9 +323,11 @@ class Devices
         info
     end
 
-    # As a device sends it, or a user gives it
+    # As a device sends it, or a user gives it. JSON.parse lets bytes that
+    # are not UTF-8 through, but JSON.generate fails on them.
     def checked_name name
-        unless name.is_a?(String) && (1..40).cover?(name.length)
+        unless name.is_a?(String) && name.valid_encoding? &&
+                (1..40).cover?(name.length)
             raise WebApp::BadRequest, "name #{name.inspect}"
         end
         name
