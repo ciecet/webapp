@@ -10,6 +10,12 @@ class ImageConverter
     CACHED = 10
     FORMATS = %w(jpeg png webp)     # what clients may ask for, besides own
 
+    # The JPEG that small decoders read: baseline, three color components,
+    # color at half the width and height. Without these options ImageMagick
+    # takes each of them from the source image.
+    PLAIN_JPEG = %w(-interlace none -colorspace sRGB -type TrueColor
+            -sampling-factor 4:2:0)
+
     def initialize
         @lock = Mutex.new           # guards @results
         @converting = Mutex.new
@@ -59,12 +65,13 @@ class ImageConverter
         }
     end
 
-    # [0] takes the first frame only (animated GIFs); "WxH>" only shrinks;
-    # "-interlace none" makes a baseline JPEG, which small decoders need
+    # [0] takes the first frame only (animated GIFs); "WxH>" only shrinks
     def magick path, width, height, format
         cmd = ["magick", "#{path}[0]", "-auto-orient"]
         cmd += ["-resize", "#{width}x#{height}>"] if width || height
-        cmd += ["-strip", "-interlace", "none", "#{format}:-"]
+        cmd << "-strip"
+        cmd += PLAIN_JPEG if format == "jpeg"
+        cmd << "#{format}:-"
         (data, err, status) = Open3.capture3(*cmd, binmode: true)
         raise "magick failed on #{path}: #{err.strip}" unless status.success?
         data

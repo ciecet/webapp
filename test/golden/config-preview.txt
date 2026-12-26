@@ -1,6 +1,6 @@
 GET /album/config/one.jpg?width=15
 status: 200
 content-type: image/jpeg
-body-size: 291
+body-size: 288
 ---
-sha256: 4e0b9c7aafefe95f65b4eef3bb9c6952cf2f7351c1697d3c6a22fbe74905ff0d
+sha256: 27f92ad3a783abf6be135cdc1de12e22f960086376f213e3d12151532661ce69

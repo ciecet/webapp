@@ -166,8 +166,9 @@ valid.
   rotation is applied). Then, if it is wider than `width` or taller than
   `height`, it is scaled down until it fits, keeping its shape. It is never
   enlarged and never cropped, so it can be smaller than the screen on both
-  sides. Metadata is removed, and a JPEG comes out as baseline, not
-  progressive.
+  sides. Metadata is removed. A JPEG always comes out as baseline, not
+  progressive, with three color components (Y, Cb, Cr) and 4:2:0 chroma
+  subsampling.
 
 The server keeps recent conversions in memory, so asking again for the same
 photo with the same settings, e.g. after a reboot, is cheap.

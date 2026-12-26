@@ -89,6 +89,30 @@ class ImageConverterTest < Minitest::Test
                 format: "jpeg")[0])
     end
 
+    # The sampling factors of each color component, e.g. "2x2,1x1,1x1"
+    def sampling data
+        (out, status) = Open3.capture2("identify", "-format",
+                "%[jpeg:sampling-factor]", "-",
+                stdin_data: data, binmode: true)
+        raise "identify failed" unless status.success?
+        out
+    end
+
+    def test_every_jpeg_is_ycbcr_420
+        sources = {
+            "1x2,1x1,1x1" => ["-sampling-factor", "1x2"],
+            "1x1,1x1,1x1" => ["-sampling-factor", "1x1"],
+            "1x1" => ["-colorspace", "Gray"],
+            "1x1,1x1,1x1,1x1" => ["-colorspace", "CMYK"],
+        }
+        sources.each { |factors, opts|
+            path = image("source.jpg", "40x30", *opts)
+            assert_equal factors, sampling(File.binread(path))
+            (data, _) = ImageConverter.new.convert(path, width: 20)
+            assert_equal "2x2,1x1,1x1", sampling(data), factors
+        }
+    end
+
     # Three frames, the last one only half drawn
     def animated_gif name
         path = File.join(@dir, name)
